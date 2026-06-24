@@ -1,0 +1,54 @@
+name: party_games
+description: Viral offline party games.
+version: 1.0.0+1
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # Routing
+  go_router: ^14.0.0
+
+  # Local storage (for settings, packs, progress)
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Monetisation (add keys later)
+  google_mobile_ads: ^5.1.0
+
+  # Utilities
+  cupertino_icons: ^1.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # App icon generation
+  flutter_launcher_icons: ^0.13.1
+
+  # Splash screen generation
+  flutter_native_splash: ^2.4.1
+
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/questions/spy_locations.json
+    - assets/questions/wyr_questions.json
+    - assets/questions/nhie_questions.json
+
+# Launcher Icon Configuration
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/logo.jpg"
+  min_sdk_android: 21
