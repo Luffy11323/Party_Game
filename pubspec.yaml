@@ -21,7 +21,7 @@ dependencies:
   hive_flutter: ^1.1.0
 
   # Monetisation (add keys later)
-  google_mobile_ads: ^6.0.0
+ # google_mobile_ads: ^6.0.0
 
   # Utilities
   cupertino_icons: ^1.0.2
