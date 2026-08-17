@@ -43,6 +43,7 @@ class AppRoutes {
   static const String truthDareGame = '/truth-dare/game';
   static const String onlineLobby = '/lobby';
   static const String settings = '/settings';
+  static const String status = '/status';
 
   // ADD NEW GAME: add two routes here (setup + game).
 }

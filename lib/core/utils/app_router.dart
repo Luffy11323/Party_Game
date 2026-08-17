@@ -10,6 +10,7 @@ import '../../features/nhie/screens/nhie_game_screen.dart';
 import '../../features/truth_dare/screens/truth_dare_setup_screen.dart';
 import '../../features/truth_dare/screens/truth_dare_game_screen.dart';
 import '../../features/home/screens/online_lobby_screen.dart';
+import '../../features/home/screens/api_status_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../constants/app_strings.dart';
 
@@ -108,6 +109,12 @@ final appRouter = GoRouter(
           initialGameType: game,
         );
       },
+    ),
+
+    // ── DIAGNOSTICS ──────────────────────────────────────
+    GoRoute(
+      path: AppRoutes.status,
+      builder: (context, state) => const ApiStatusScreen(),
     ),
 
     // ── SETTINGS ─────────────────────────────────────────
