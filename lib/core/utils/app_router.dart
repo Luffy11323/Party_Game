@@ -7,6 +7,9 @@ import '../../features/wyr/screens/wyr_setup_screen.dart';
 import '../../features/wyr/screens/wyr_game_screen.dart';
 import '../../features/nhie/screens/nhie_setup_screen.dart';
 import '../../features/nhie/screens/nhie_game_screen.dart';
+import '../../features/truth_dare/screens/truth_dare_setup_screen.dart';
+import '../../features/truth_dare/screens/truth_dare_game_screen.dart';
+import '../../features/home/screens/online_lobby_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../constants/app_strings.dart';
 
@@ -32,10 +35,14 @@ final appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.spyGame,
       builder: (context, state) {
-        final extra = state.extra as Map<String, dynamic>;
+        final extra = state.extra as Map<String, dynamic>?;
+        final isOnline = extra?['online'] as bool? ?? false;
+        final playerCount = extra?['playerCount'] as int? ?? 4;
+        final spyCount = extra?['spyCount'] as int? ?? 1;
         return SpyGameScreen(
-          playerCount: extra['playerCount'] as int,
-          spyCount: extra['spyCount'] as int,
+          playerCount: playerCount,
+          spyCount: spyCount,
+          online: isOnline,
         );
       },
     ),
@@ -48,8 +55,13 @@ final appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.wyrGame,
       builder: (context, state) {
-        final extra = state.extra as Map<String, dynamic>;
-        return WyrGameScreen(playerCount: extra['playerCount'] as int);
+        final extra = state.extra as Map<String, dynamic>?;
+        final isOnline = extra?['online'] as bool? ?? false;
+        final playerCount = extra?['playerCount'] as int? ?? 4;
+        return WyrGameScreen(
+          playerCount: playerCount,
+          online: isOnline,
+        );
       },
     ),
 
@@ -61,8 +73,40 @@ final appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.nhieGame,
       builder: (context, state) {
-        final extra = state.extra as Map<String, dynamic>;
-        return NhieGameScreen(playerCount: extra['playerCount'] as int);
+        final extra = state.extra as Map<String, dynamic>?;
+        final isOnline = extra?['online'] as bool? ?? false;
+        final playerCount = extra?['playerCount'] as int? ?? 4;
+        return NhieGameScreen(
+          playerCount: playerCount,
+          online: isOnline,
+        );
+      },
+    ),
+
+    // ── TRUTH OR DARE ────────────────────────────────────
+    GoRoute(
+      path: AppRoutes.truthDareSetup,
+      builder: (context, state) => const TruthDareSetupScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.truthDareGame,
+      builder: (context, state) {
+        final extra = state.extra as Map<String, dynamic>?;
+        final isOnline = extra?['online'] as bool? ?? false;
+        return TruthDareGameScreen(online: isOnline);
+      },
+    ),
+
+    // ── ONLINE LOBBY ─────────────────────────────────────
+    GoRoute(
+      path: AppRoutes.onlineLobby,
+      builder: (context, state) {
+        final room = state.uri.queryParameters['room'];
+        final game = state.uri.queryParameters['game'];
+        return OnlineLobbyScreen(
+          initialRoomId: room,
+          initialGameType: game,
+        );
       },
     ),
 
@@ -71,18 +115,5 @@ final appRouter = GoRouter(
       path: AppRoutes.settings,
       builder: (context, state) => const SettingsScreen(),
     ),
-
-    // ── ADD NEW GAME HERE ─────────────────────────────────
-    // GoRoute(
-    //   path: AppRoutes.myGameSetup,
-    //   builder: (context, state) => const MyGameSetupScreen(),
-    // ),
-    // GoRoute(
-    //   path: AppRoutes.myGameGame,
-    //   builder: (context, state) {
-    //     final extra = state.extra as Map<String, dynamic>;
-    //     return MyGameScreen(playerCount: extra['playerCount'] as int);
-    //   },
-    // ),
   ],
 );

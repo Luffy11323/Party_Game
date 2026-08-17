@@ -26,6 +26,9 @@ dependencies:
   # Utilities
   cupertino_icons: ^1.0.2
 
+  # Real-time Pub/Sub Broker
+  supabase_flutter: ^2.6.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -45,6 +48,8 @@ flutter:
     - assets/questions/spy_locations.json
     - assets/questions/wyr_questions.json
     - assets/questions/nhie_questions.json
+    - assets/questions/truth_questions.json
+    - assets/questions/dare_questions.json
 
 # Launcher Icon Configuration
 flutter_launcher_icons:

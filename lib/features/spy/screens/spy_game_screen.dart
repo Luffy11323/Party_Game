@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,16 +6,19 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/gradient_button.dart';
 import '../../../shared/widgets/game_top_bar.dart';
+import '../../home/providers/online_lobby_provider.dart';
 import '../providers/spy_provider.dart';
 
 class SpyGameScreen extends ConsumerStatefulWidget {
   final int playerCount;
   final int spyCount;
+  final bool online;
 
   const SpyGameScreen({
     super.key,
     required this.playerCount,
     required this.spyCount,
+    this.online = false,
   });
 
   @override
@@ -58,6 +62,15 @@ class _SpyGameScreenState extends ConsumerState<SpyGameScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.online) {
+      return _buildOnlineGame();
+    } else {
+      return _buildLocalGame();
+    }
+  }
+
+  // --- OFFLINE LOCAL MODE ---
+  Widget _buildLocalGame() {
     final state = ref.watch(spyGameProvider);
 
     if (state.allRevealed) {
@@ -90,14 +103,12 @@ class _SpyGameScreenState extends ConsumerState<SpyGameScreen>
             ),
             const SizedBox(height: 20),
 
-            // Progress dots
             _ProgressDots(
               total: widget.playerCount,
               current: state.currentRevealIndex,
             ),
             const SizedBox(height: 28),
 
-            // Player label
             Text('Player $playerNum', style: AppTextStyles.headingLarge),
             const SizedBox(height: 6),
             AnimatedSwitcher(
@@ -113,7 +124,6 @@ class _SpyGameScreenState extends ConsumerState<SpyGameScreen>
             ),
             const SizedBox(height: 24),
 
-            // Flip card
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -163,6 +173,223 @@ class _SpyGameScreenState extends ConsumerState<SpyGameScreen>
                       onTap: _reveal,
                     ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- ONLINE MULTIPLAYER MODE ---
+  Widget _buildOnlineGame() {
+    final lobby = ref.watch(onlineLobbyProvider);
+    final notifier = ref.read(onlineLobbyProvider.notifier);
+
+    if (lobby.roomId == null) {
+      return const Scaffold(
+        backgroundColor: AppColors.bgDark,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.spyColor),
+        ),
+      );
+    }
+
+    final gameState = lobby.gameState;
+    final spyPlayerId = gameState['spyPlayerId'] as String?;
+    final location = gameState['location'] as String? ?? 'Secret Location';
+    final revealed = List<String>.from(gameState['revealed'] ?? []);
+
+    final myId = lobby.myId;
+    final isSpy = spyPlayerId == myId;
+    final hasIRevealed = revealed.contains(myId);
+    final allRevealed = revealed.length >= lobby.players.length;
+
+    if (allRevealed) {
+      return _AllReadyScreen(
+        spyCount: widget.spyCount,
+        isOnline: true,
+        isHost: lobby.isHost,
+        onPlayAgain: () {
+          notifier.sendGameAction('next', {});
+          setState(() {
+            _cardVisible = false;
+            _flipController.reset();
+          });
+        },
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.bgDark,
+      body: SafeArea(
+        child: Column(
+          children: [
+            GameTopBar(
+              title: 'Spy (Online)',
+              onExit: () {
+                notifier.leaveRoom();
+                context.go('/home');
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // Online Reveal Status Bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.bgSurface),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Peeking: ${revealed.length} / ${lobby.players.length}',
+                      style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+                    ),
+                    Text(
+                      'Room: ${lobby.roomId}',
+                      style: AppTextStyles.bodyMedium.copyWith(color: AppColors.spyColor, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            if (hasIRevealed)
+              // Waiting for others
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgCard,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: AppColors.bgSurface),
+                        ),
+                        child: Column(
+                          children: [
+                            const Text('🔒', style: TextStyle(fontSize: 48)),
+                            const SizedBox(height: 16),
+                            Text('Role Confirmed!', style: AppTextStyles.headingMedium),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Please hide your screen and wait for other players to confirm their roles.',
+                              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'PLAYER STATUS',
+                          style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.bold, color: AppColors.textMuted),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      // List players indicating who has revealed
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: lobby.players.length,
+                          itemBuilder: (context, index) {
+                            final player = lobby.players[index];
+                            final hasPeeked = revealed.contains(player.id);
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: AppColors.bgCard,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.bgSurface),
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(player.name, style: AppTextStyles.bodyMedium),
+                                  const Spacer(),
+                                  if (hasPeeked)
+                                    const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16)
+                                  else
+                                    Text('Waiting...', style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              // Still need to peek
+              Text('Your Turn to Peek', style: AppTextStyles.headingLarge),
+              const SizedBox(height: 6),
+              Text(
+                _cardVisible ? 'Memorise your role, then confirm.' : 'Tap card to reveal your role.',
+                style: AppTextStyles.bodyMedium,
+              ),
+              const SizedBox(height: 24),
+
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: GestureDetector(
+                    onTap: _cardVisible ? null : _reveal,
+                    child: AnimatedBuilder(
+                      animation: _flipAnimation,
+                      builder: (context, child) {
+                        final angle = _flipAnimation.value * 3.14159;
+                        final isFront = _flipAnimation.value < 0.5;
+                        return Transform(
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.001)
+                            ..rotateY(angle),
+                          alignment: Alignment.center,
+                          child: isFront
+                              ? _HiddenCard()
+                              : Transform(
+                                  transform: Matrix4.identity()..rotateY(3.14159),
+                                  alignment: Alignment.center,
+                                  child: _RoleCard(
+                                    isSpy: isSpy,
+                                    location: location,
+                                  ),
+                                ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: _cardVisible
+                    ? GradientButton(
+                        label: 'Confirm Role ✓',
+                        gradient: AppColors.spyGradient,
+                        onTap: () {
+                          notifier.sendGameAction('reveal', {});
+                        },
+                      )
+                    : GradientButton(
+                        label: 'Reveal Role',
+                        gradient: AppColors.spyGradient,
+                        onTap: _reveal,
+                      ),
+              ),
+            ],
           ],
         ),
       ),
@@ -284,9 +511,16 @@ class _RoleCard extends StatelessWidget {
 
 class _AllReadyScreen extends StatelessWidget {
   final int spyCount;
+  final bool isOnline;
+  final bool isHost;
   final VoidCallback onPlayAgain;
 
-  const _AllReadyScreen({required this.spyCount, required this.onPlayAgain});
+  const _AllReadyScreen({
+    required this.spyCount,
+    this.isOnline = false,
+    this.isHost = false,
+    required this.onPlayAgain,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -312,11 +546,30 @@ class _AllReadyScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 48),
-              GradientButton(
-                label: 'Play Again',
-                gradient: AppColors.spyGradient,
-                onTap: onPlayAgain,
-              ),
+              if (!isOnline || isHost)
+                GradientButton(
+                  label: 'Play Again',
+                  gradient: AppColors.spyGradient,
+                  onTap: onPlayAgain,
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.bgSurface),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'Waiting for host to play again...',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: AppColors.textSecondary,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               TextButton(
                 onPressed: () => context.go('/home'),

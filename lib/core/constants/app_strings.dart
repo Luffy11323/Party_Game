@@ -18,10 +18,16 @@ class AppStrings {
   static const String nhieDesc = 'Reveal your secrets — or take a sip.';
   static const String nhieEmoji = '🍹';
 
+  static const String truthDareName = 'Truth or Dare';
+  static const String truthDareDesc = 'Reveal secrets or take on wild challenges.';
+  static const String truthDareEmoji = '🌶️';
+
   // ── Asset paths ───────────────────────────────────────────────
   static const String spyLocationsPath = 'assets/questions/spy_locations.json';
   static const String wyrQuestionsPath = 'assets/questions/wyr_questions.json';
   static const String nhieQuestionsPath = 'assets/questions/nhie_questions.json';
+  static const String truthQuestionsPath = 'assets/questions/truth_questions.json';
+  static const String dareQuestionsPath = 'assets/questions/dare_questions.json';
 }
 
 class AppRoutes {
@@ -33,6 +39,9 @@ class AppRoutes {
   static const String wyrGame = '/wyr/game';
   static const String nhieSetup = '/nhie/setup';
   static const String nhieGame = '/nhie/game';
+  static const String truthDareSetup = '/truth-dare/setup';
+  static const String truthDareGame = '/truth-dare/game';
+  static const String onlineLobby = '/lobby';
   static const String settings = '/settings';
 
   // ADD NEW GAME: add two routes here (setup + game).

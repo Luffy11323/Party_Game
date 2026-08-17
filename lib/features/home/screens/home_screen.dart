@@ -34,14 +34,13 @@ class HomeScreen extends StatelessWidget {
       gradient: AppColors.nhieGradient,
       route: AppRoutes.nhieSetup,
     ),
-    // ADD NEW GAME EXAMPLE:
-    // _GameEntry(
-    //   name: AppStrings.charadesName,
-    //   description: AppStrings.charadesDesc,
-    //   emoji: AppStrings.charadesEmoji,
-    //   gradient: AppColors.greenGradient,
-    //   route: AppRoutes.charadesSetup,
-    // ),
+    _GameEntry(
+      name: AppStrings.truthDareName,
+      description: AppStrings.truthDareDesc,
+      emoji: AppStrings.truthDareEmoji,
+      gradient: AppColors.greenGradient,
+      route: AppRoutes.truthDareSetup,
+    ),
   ];
 
   @override
@@ -100,6 +99,27 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
+          GestureDetector(
+            onTap: () => context.push(AppRoutes.onlineLobby),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.bgSurface,
+                  width: 1,
+                ),
+              ),
+              child: const Icon(
+                Icons.wifi_rounded,
+                color: AppColors.success,
+                size: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: () => context.push(AppRoutes.settings),
             child: Container(
