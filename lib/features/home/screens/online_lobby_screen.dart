@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../../shared/widgets/game_top_bar.dart';
 import '../../../shared/widgets/gradient_button.dart';
 import '../../../shared/widgets/chat_drawer.dart';
 import '../providers/online_lobby_provider.dart';
+import '../models/online_lobby_state.dart';
 
 class OnlineLobbyScreen extends ConsumerStatefulWidget {
   final String? initialRoomId;

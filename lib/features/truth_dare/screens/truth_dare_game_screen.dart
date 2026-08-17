@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,8 @@ import '../../../shared/widgets/game_top_bar.dart';
 import '../../../shared/widgets/gradient_button.dart';
 import '../../../shared/widgets/chat_drawer.dart';
 import '../../home/providers/online_lobby_provider.dart';
+import '../../home/models/online_lobby_state.dart';
+import '../models/truth_dare_state.dart';
 import '../providers/truth_dare_provider.dart';
 
 class TruthDareGameScreen extends ConsumerWidget {
@@ -153,7 +156,7 @@ class _LocalTruthDareGameState extends ConsumerState<_LocalTruthDareGame>
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: state.isSpinning || (!hasChosen && state.selectedPrompt == null)
-                    ? _buildBottleSpinnerArea(state)
+                    ? _buildBottleSpinnerArea(state, notifier)
                     : _buildCardPromptArea(state, notifier),
               ),
             ),
@@ -198,7 +201,7 @@ class _LocalTruthDareGameState extends ConsumerState<_LocalTruthDareGame>
     );
   }
 
-  Widget _buildBottleSpinnerArea(TruthDareState state) {
+  Widget _buildBottleSpinnerArea(TruthDareState state, TruthDareNotifier notifier) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -675,27 +678,20 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
     );
   }
 
-  void _chooseOnlineTruth(WidgetRef ref) async {
-    final truths = await ref.read(truthDareProvider.notifier).state.truths;
-    // Fallback if local provider state is not loaded yet (since it's autodispose, we just load it)
-    final list = truths.isNotEmpty 
-        ? truths 
-        : await ref.read(truthDareProvider.notifier)._load().then((_) => ref.read(truthDareProvider).truths);
-
-    final selected = list[Random().nextInt(list.length)];
+  void _chooseOnlineTruth(WidgetRef ref) {
+    final truths = ref.read(truthDareProvider).truths;
+    if (truths.isEmpty) return;
+    final selected = truths[Random().nextInt(truths.length)];
     ref.read(onlineLobbyProvider.notifier).sendGameAction('choose', {
       'choice': 'truth',
       'prompt': selected,
     });
   }
 
-  void _chooseOnlineDare(WidgetRef ref) async {
-    final dares = await ref.read(truthDareProvider.notifier).state.dares;
-    final list = dares.isNotEmpty 
-        ? dares 
-        : await ref.read(truthDareProvider.notifier)._load().then((_) => ref.read(truthDareProvider).dares);
-
-    final selected = list[Random().nextInt(list.length)];
+  void _chooseOnlineDare(WidgetRef ref) {
+    final dares = ref.read(truthDareProvider).dares;
+    if (dares.isEmpty) return;
+    final selected = dares[Random().nextInt(dares.length)];
     ref.read(onlineLobbyProvider.notifier).sendGameAction('choose', {
       'choice': 'dare',
       'prompt': selected,
