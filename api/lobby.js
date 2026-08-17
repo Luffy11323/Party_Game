@@ -600,4 +600,4 @@ const DIAGNOSTIC_HTML = `<!DOCTYPE html>
     root.render(<RoomStatusPanel apiBase="/api/lobby" />);
   </script>
 </body>
-</html>\`;
+</html>`;
