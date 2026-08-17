@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/game_top_bar.dart';
 import '../../../shared/widgets/gradient_button.dart';
+import '../../../shared/widgets/chat_drawer.dart';
 import '../../home/providers/online_lobby_provider.dart';
 import '../providers/truth_dare_provider.dart';
 
@@ -389,6 +390,7 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
   double _currentRotation = 0.0;
   int _targetedIndex = 0;
   bool _isSpinningLocally = false;
+  final _answerController = TextEditingController();
 
   @override
   void initState() {
@@ -406,6 +408,7 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
   @override
   void dispose() {
     _spinController.dispose();
+    _answerController.dispose();
     super.dispose();
   }
 
@@ -501,6 +504,7 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
 
     return Scaffold(
       backgroundColor: AppColors.bgDark,
+      endDrawer: const ChatDrawer(),
       body: SafeArea(
         child: Column(
           children: [
@@ -510,6 +514,35 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
                 notifier.leaveRoom();
                 context.go(AppRoutes.home);
               },
+              actions: [
+                Builder(
+                  builder: (context) => GestureDetector(
+                    onTap: () => Scaffold.of(context).openEndDrawer(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.bgCard,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.bgSurface),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.forum_rounded, color: AppColors.success, size: 14),
+                          SizedBox(width: 4),
+                          Text(
+                            'Chat',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
 
@@ -547,7 +580,14 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: (gameStatus == 'spinning' || _isSpinningLocally)
                     ? _buildOnlineBottleSpinnerArea(lobby, isMyTurn, isHost)
-                    : _buildOnlineCardPromptArea(choice, prompt, activePlayer.name, isMyTurn),
+                    : _buildOnlineCardPromptArea(
+                        choice,
+                        prompt,
+                        activePlayer.name,
+                        isMyTurn,
+                        gameState['answerText'] as String? ?? '',
+                        notifier,
+                      ),
               ),
             ),
             const SizedBox(height: 20),
@@ -772,12 +812,20 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
     );
   }
 
-  Widget _buildOnlineCardPromptArea(String choice, String prompt, String activePlayerName, bool isMyTurn) {
+  Widget _buildOnlineCardPromptArea(
+    String choice,
+    String prompt,
+    String activePlayerName,
+    bool isMyTurn,
+    String answerText,
+    OnlineLobbyNotifier notifier,
+  ) {
     final isTruth = choice == 'truth';
     final accentColor = isTruth ? AppColors.success : AppColors.accent;
 
     return Container(
       width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isTruth
@@ -792,32 +840,137 @@ class _OnlineTruthDareGameState extends ConsumerState<_OnlineTruthDareGame>
           width: 1.5,
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            isTruth ? '😇' : '😈',
-            style: const TextStyle(fontSize: 64),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            isTruth ? 'TRUTH' : 'DARE',
-            style: AppTextStyles.headingMedium.copyWith(
-              color: accentColor,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 2.0,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              isTruth ? '😇' : '😈',
+              style: const TextStyle(fontSize: 64),
             ),
-          ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Text(
-              prompt.isNotEmpty ? prompt : 'Choosing...',
-              style: AppTextStyles.questionText,
-              textAlign: TextAlign.center,
+            const SizedBox(height: 16),
+            Text(
+              isTruth ? 'TRUTH' : 'DARE',
+              style: AppTextStyles.headingMedium.copyWith(
+                color: accentColor,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 2.0,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                prompt.isNotEmpty ? prompt : 'Choosing...',
+                style: AppTextStyles.questionText,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Divider(color: AppColors.bgSurface, height: 1),
+            const SizedBox(height: 20),
+
+            // Written answer layout
+            if (answerText.isNotEmpty) ...[
+              Text(
+                'RESPONSE:',
+                style: AppTextStyles.caption.copyWith(
+                  color: accentColor,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.bgSurface),
+                ),
+                child: Text(
+                  answerText,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ),
+            ] else ...[
+              if (isMyTurn) ...[
+                Text(
+                  'WRITE YOUR RESPONSE:',
+                  style: AppTextStyles.caption.copyWith(
+                    color: accentColor,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _answerController,
+                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.white),
+                  maxLength: 80,
+                  decoration: InputDecoration(
+                    hintText: 'Type your answer/action result...',
+                    counterText: '',
+                    filled: true,
+                    fillColor: AppColors.bgDark,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: () {
+                    final text = _answerController.text.trim();
+                    if (text.isNotEmpty) {
+                      notifier.sendGameAction('answer', {'answerText': text});
+                      _answerController.clear();
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: accentColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Submit Response',
+                      style: AppTextStyles.caption.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textMuted),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Waiting for $activePlayerName to type response...',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textMuted,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                ),
+              ]
+            ]
+          ],
+        ),
       ),
     );
   }

@@ -26,8 +26,8 @@ dependencies:
   # Utilities
   cupertino_icons: ^1.0.2
 
-  # Real-time Pub/Sub Broker
-  supabase_flutter: ^2.6.0
+  # HTTP client for API polling
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

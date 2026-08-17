@@ -6,6 +6,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/game_top_bar.dart';
 import '../../../shared/widgets/gradient_button.dart';
+import '../../../shared/widgets/chat_drawer.dart';
 import '../../home/providers/online_lobby_provider.dart';
 import '../providers/wyr_provider.dart';
 
@@ -178,9 +179,9 @@ class WyrGameScreen extends ConsumerWidget {
     final totalVotes = votesA.length + votesB.length;
     final double percentA = totalVotes == 0 ? 0.0 : (votesA.length / totalVotes) * 100;
     final double percentB = totalVotes == 0 ? 0.0 : (votesB.length / totalVotes) * 100;
-
     return Scaffold(
       backgroundColor: AppColors.bgDark,
+      endDrawer: const ChatDrawer(),
       body: SafeArea(
         child: Column(
           children: [
@@ -190,8 +191,36 @@ class WyrGameScreen extends ConsumerWidget {
                 notifier.leaveRoom();
                 context.go(AppRoutes.home);
               },
+              actions: [
+                Builder(
+                  builder: (context) => GestureDetector(
+                    onTap: () => Scaffold.of(context).openEndDrawer(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.bgCard,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.bgSurface),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.forum_rounded, color: AppColors.success, size: 14),
+                          SizedBox(width: 4),
+                          Text(
+                            'Chat',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
 
             // Top Status Bar: list online player counts
             Padding(

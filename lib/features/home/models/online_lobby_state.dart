@@ -32,6 +32,7 @@ class OnlineLobbyState {
   final String? myId;
   final bool isConnected;
   final String? error;
+  final List<dynamic> chats;
   
   // Game-specific shared state fields (synchronized in real-time)
   final Map<String, dynamic> gameState;
@@ -44,6 +45,7 @@ class OnlineLobbyState {
     this.myId,
     this.isConnected = false,
     this.error,
+    this.chats = const [],
     this.gameState = const {},
   });
 
@@ -64,6 +66,7 @@ class OnlineLobbyState {
     String? myId,
     bool? isConnected,
     String? error,
+    List<dynamic>? chats,
     Map<String, dynamic>? gameState,
   }) {
     return OnlineLobbyState(
@@ -74,6 +77,7 @@ class OnlineLobbyState {
       myId: myId ?? this.myId,
       isConnected: isConnected ?? this.isConnected,
       error: error ?? this.error,
+      chats: chats ?? this.chats,
       gameState: gameState ?? this.gameState,
     );
   }

@@ -1,235 +1,272 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/constants/app_strings.dart';
 import '../../../core/utils/json_loader.dart';
 import '../models/online_lobby_state.dart';
 
 class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
-  RealtimeChannel? _channel;
-  bool _isSupabaseInitialized = false;
+  Timer? _pollTimer;
   List<String> _spyLocations = [];
 
-  OnlineLobbyNotifier() : super(const OnlineLobbyState()) {
-    _checkSupabase();
-  }
+  OnlineLobbyNotifier() : super(const OnlineLobbyState());
 
-  void _checkSupabase() {
-    try {
-      // Check if Supabase client is initialized and valid
-      final client = Supabase.instance.client;
-      _isSupabaseInitialized = client.supabaseUrl.isNotEmpty && 
-                              !client.supabaseUrl.contains('YOUR_SUPABASE_URL');
-    } catch (_) {
-      _isSupabaseInitialized = false;
+  // Determine API URL based on platform/origin
+  String get _apiUrl {
+    if (kIsWeb) {
+      final origin = Uri.base.origin;
+      if (origin.contains('localhost') || origin.contains('127.0.0.1')) {
+        return 'http://localhost:3000/api/lobby';
+      }
+      return '$origin/api/lobby';
     }
+    // Mobile or production fallback
+    return 'https://party-game-drab.vercel.app/api/lobby';
   }
 
-  bool get isConfigured => _isSupabaseInitialized;
+  // We are always configured for Vercel edge functions
+  bool get isConfigured => true;
 
-  // Initialize and connect to the room channel
   Future<bool> createRoom(String playerName, String gameType) async {
-    _checkSupabase();
-    if (!_isSupabaseInitialized) {
-      state = state.copyWith(error: 'Supabase is not configured yet. Please configure Supabase URL and Anon Key.');
-      return false;
-    }
-
     try {
       _spyLocations = await JsonLoader.loadStringList(AppStrings.spyLocationsPath);
     } catch (_) {
       _spyLocations = ['Submarine', 'Space Station', 'Circus', 'Pirate Ship', 'Casino'];
     }
 
-    final roomId = _generateRoomCode();
-    final myId = _generateId();
-    final me = OnlinePlayer(id: myId, name: playerName, isHost: true);
+    try {
+      final response = await http.post(
+        Uri.parse(_apiUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'action': 'create',
+          'data': {
+            'playerName': playerName,
+            'gameType': gameType,
+          }
+        }),
+      );
 
-    state = OnlineLobbyState(
-      roomId: roomId,
-      gameType: gameType,
-      status: 'lobby',
-      players: [me],
-      myId: myId,
-      isConnected: true,
-      gameState: {},
-    );
+      if (response.statusCode == 200) {
+        final resBody = json.decode(response.body);
+        final roomState = resBody['state'];
+        final myId = resBody['myId'] as String;
 
-    await _connectToChannel(roomId);
-    _broadcastSync();
-    return true;
+        final hostPlayersList = (roomState['players'] as List<dynamic>?)
+            ?.map((p) => OnlinePlayer.fromJson(p as Map<String, dynamic>))
+            .toList() ?? [];
+
+        state = OnlineLobbyState(
+          roomId: roomState['roomId'] as String,
+          gameType: roomState['gameType'] as String,
+          status: roomState['status'] as String,
+          players: hostPlayersList,
+          myId: myId,
+          isConnected: true,
+          chats: roomState['chats'] as List<dynamic>? ?? [],
+          gameState: roomState['gameState'] as Map<String, dynamic>? ?? {},
+        );
+
+        _startPolling(state.roomId!);
+        return true;
+      } else {
+        state = state.copyWith(error: 'Failed to create room. Server error: ${response.statusCode}');
+        return false;
+      }
+    } catch (e) {
+      state = state.copyWith(error: 'Connection error: $e');
+      return false;
+    }
   }
 
   Future<bool> joinRoom(String roomId, String playerName) async {
-    _checkSupabase();
-    if (!_isSupabaseInitialized) {
-      state = state.copyWith(error: 'Supabase is not configured yet.');
-      return false;
-    }
-
     final cleanRoomId = roomId.trim().toUpperCase();
     if (cleanRoomId.length != 4) {
       state = state.copyWith(error: 'Invalid Room Code. Must be 4 letters.');
       return false;
     }
 
-    final myId = _generateId();
-    state = OnlineLobbyState(
-      roomId: cleanRoomId,
-      myId: myId,
-      isConnected: false,
-    );
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiUrl?room=$cleanRoomId'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'action': 'join',
+          'data': {
+            'playerName': playerName,
+          }
+        }),
+      );
 
-    await _connectToChannel(cleanRoomId);
+      if (response.statusCode == 200) {
+        final resBody = json.decode(response.body);
+        final roomState = resBody['state'];
+        final myId = resBody['myId'] as String;
 
-    // Request join
-    _sendAction('join', {'id': myId, 'name': playerName});
-    
-    // Wait for Host to sync. If we don't get a sync in 4 seconds, time out.
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted && !state.isConnected && state.error == null) {
-        state = state.copyWith(error: 'Could not connect to room. Host might be offline.');
-        leaveRoom();
-      }
-    });
-
-    return true;
-  }
-
-  void leaveRoom() {
-    if (_channel != null) {
-      if (state.roomId != null) {
-        _sendAction('leave', {'id': state.myId});
-      }
-      Supabase.instance.client.removeChannel(_channel!);
-      _channel = null;
-    }
-    state = const OnlineLobbyState();
-  }
-
-  // --- Real-time Actions & Sync ---
-
-  Future<void> _connectToChannel(String roomId) async {
-    if (_channel != null) {
-      Supabase.instance.client.removeChannel(_channel!);
-    }
-
-    _channel = Supabase.instance.client.channel('room_$roomId');
-
-    // 1. Listen for Host's sync state updates
-    _channel!.onBroadcast(
-      event: 'sync_state',
-      callback: (payload) {
-        if (!mounted) return;
-        
-        final hostRoomId = payload['roomId'] as String?;
-        final hostStatus = payload['status'] as String?;
-        final hostGameType = payload['gameType'] as String?;
-        final hostPlayersList = (payload['players'] as List<dynamic>?)
+        final playersList = (roomState['players'] as List<dynamic>?)
             ?.map((p) => OnlinePlayer.fromJson(p as Map<String, dynamic>))
             .toList() ?? [];
 
-        // Check if I am still in this player list (otherwise I might have been kicked or left)
-        final amIInList = hostPlayersList.any((p) => p.id == state.myId);
+        state = OnlineLobbyState(
+          roomId: roomState['roomId'] as String,
+          gameType: roomState['gameType'] as String,
+          status: roomState['status'] as String,
+          players: playersList,
+          myId: myId,
+          isConnected: true,
+          chats: roomState['chats'] as List<dynamic>? ?? [],
+          gameState: roomState['gameState'] as Map<String, dynamic>? ?? {},
+        );
 
-        if (state.isHost) {
-          // As a Host, we ignore sync states from others
+        _startPolling(state.roomId!);
+        return true;
+      } else {
+        final errorMsg = json.decode(response.body)['error'] ?? 'Room not found.';
+        state = state.copyWith(error: errorMsg);
+        return false;
+      }
+    } catch (e) {
+      state = state.copyWith(error: 'Connection error: $e');
+      return false;
+    }
+  }
+
+  void _startPolling(String roomId) {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 1200), (timer) async {
+      await _fetchRoomState(roomId);
+    });
+  }
+
+  Future<void> _fetchRoomState(String roomId) async {
+    if (!mounted || state.roomId == null) return;
+
+    try {
+      final response = await http.get(Uri.parse('$_apiUrl?room=$roomId'));
+      if (response.statusCode == 200) {
+        final roomState = json.decode(response.body);
+        
+        final playersList = (roomState['players'] as List<dynamic>?)
+            ?.map((p) => OnlinePlayer.fromJson(p as Map<String, dynamic>))
+            .toList() ?? [];
+
+        final pendingActions = roomState['actions'] as List<dynamic>? ?? [];
+
+        // Check if I was kicked or room closed
+        final amIInList = playersList.any((p) => p.id == state.myId);
+        if (!amIInList) {
+          leaveRoom();
           return;
         }
 
-        if (amIInList) {
+        // Host side action processor
+        if (state.isHost && pendingActions.isNotEmpty) {
+          _processPendingActions(pendingActions);
+        } else {
+          // Normal state sync
           state = state.copyWith(
-            roomId: hostRoomId,
-            status: hostStatus,
-            gameType: hostGameType,
-            players: hostPlayersList,
-            isConnected: true,
-            gameState: payload['gameState'] as Map<String, dynamic>? ?? {},
+            roomId: roomState['roomId'] as String,
+            status: roomState['status'] as String,
+            gameType: roomState['gameType'] as String,
+            players: playersList,
+            chats: roomState['chats'] as List<dynamic>? ?? [],
+            gameState: roomState['gameState'] as Map<String, dynamic>? ?? {},
             error: null,
           );
         }
-      },
-    );
-
-    // 2. Listen for Client Actions (Host only handles these)
-    _channel!.onBroadcast(
-      event: 'client_action',
-      callback: (payload) {
-        if (!mounted || !state.isHost) return;
-
-        final actionType = payload['type'] as String?;
-        final data = payload['data'] as Map<String, dynamic>? ?? {};
-
-        if (actionType == 'join') {
-          final newPlayer = OnlinePlayer(id: data['id'], name: data['name'], isHost: false);
-          
-          // Check if already in lobby to prevent duplicate listings
-          if (!state.players.any((p) => p.id == newPlayer.id)) {
-            final updatedPlayers = [...state.players, newPlayer];
-            state = state.copyWith(players: updatedPlayers);
-            _broadcastSync();
-          }
-        } else if (actionType == 'leave') {
-          final idToRemove = data['id'];
-          final updatedPlayers = state.players.where((p) => p.id != idToRemove).toList();
-          state = state.copyWith(players: updatedPlayers);
-          _broadcastSync();
-        } else if (actionType == 'game_action') {
-          _handleGameAction(payload['senderId'] as String, data);
-        }
-      },
-    );
-
-    _channel!.subscribe();
+      } else if (response.statusCode == 404) {
+        state = state.copyWith(error: 'Room closed or not found.');
+        leaveRoom();
+      }
+    } catch (e) {
+      debugPrint('Polling state error: $e');
+    }
   }
 
-  // Host sends its current state to all clients
-  void _broadcastSync() {
-    if (_channel == null || state.roomId == null) return;
-
-    _channel!.sendBroadcast(
-      event: 'sync_state',
-      payload: {
-        'roomId': state.roomId,
-        'status': state.status,
-        'gameType': state.gameType,
-        'players': state.players.map((p) => p.toJson()).toList(),
-        'gameState': state.gameState,
-      },
-    );
-  }
-
-  // Client sends action to Host
-  void _sendAction(String type, Map<String, dynamic> data) {
-    if (_channel == null) return;
-
-    _channel!.sendBroadcast(
-      event: 'client_action',
-      payload: {
-        'type': type,
-        'senderId': state.myId,
-        'data': data,
-      },
-    );
-  }
-
-  // --- Dynamic Game Control Actions (Host Calls Directly, Clients send actions) ---
-
-  // Host changes the active game in the lobby
-  void changeGameType(String newGameType) {
+  void _processPendingActions(List<dynamic> actions) {
     if (!state.isHost) return;
-    state = state.copyWith(gameType: newGameType, gameState: {});
-    _broadcastSync();
+
+    final newGameState = Map<String, dynamic>.from(state.gameState);
+
+    for (final action in actions) {
+      final senderId = action['senderId'] as String;
+      final type = action['type'] as String?;
+
+      if (state.gameType == 'truth_dare') {
+        _handleTruthDareAction(type, senderId, action, newGameState);
+      } else if (state.gameType == 'wyr') {
+        _handleWyrAction(type, senderId, action, newGameState);
+      } else if (state.gameType == 'nhie') {
+        _handleNhieAction(type, senderId, action, newGameState);
+      } else if (state.gameType == 'spy') {
+        _handleSpyAction(type, senderId, action, newGameState);
+      }
+    }
+
+    // Host updates state and clears actions queue on server
+    sendGameAction('sync_all', newGameState);
   }
 
-  // Host starts the active game
-  void startGame() {
-    if (!state.isHost) return;
-    
-    // Set status to playing and initialize game states
+  Future<void> leaveRoom() async {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+
+    if (state.roomId != null && state.myId != null) {
+      try {
+        await http.post(
+          Uri.parse('$_apiUrl?room=${state.roomId}'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({
+            'action': 'leave',
+            'senderId': state.myId,
+          }),
+        );
+      } catch (_) {}
+    }
+
+    state = const OnlineLobbyState();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  // --- Dynamic Game Control Actions (Host and Guests) ---
+
+  Future<void> changeGameType(String newGameType) async {
+    if (!state.isHost || state.roomId == null) return;
+
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiUrl?room=${state.roomId}'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'action': 'change_game',
+          'data': {'gameType': newGameType}
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final roomState = json.decode(response.body)['state'];
+        state = state.copyWith(
+          gameType: roomState['gameType'] as String,
+          gameState: {},
+        );
+      }
+    } catch (e) {
+      debugPrint('Change game error: $e');
+    }
+  }
+
+  Future<void> startGame() async {
+    if (!state.isHost || state.roomId == null) return;
+
     Map<String, dynamic> initialGameState = {};
-    
     if (state.gameType == 'spy') {
       initialGameState = _initializeSpyState();
     } else if (state.gameType == 'wyr') {
@@ -240,46 +277,101 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
       initialGameState = _initializeTruthDareState();
     }
 
-    state = state.copyWith(status: 'playing', gameState: initialGameState);
-    _broadcastSync();
-  }
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiUrl?room=${state.roomId}'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'action': 'start_game',
+          'data': {'gameState': initialGameState}
+        }),
+      );
 
-  // Clients use this to submit actions in-game
-  void sendGameAction(String type, Map<String, dynamic> actionData) {
-    if (state.isHost) {
-      _handleGameAction(state.myId!, {'type': type, ...actionData});
-    } else {
-      _sendAction('game_action', {'type': type, ...actionData});
+      if (response.statusCode == 200) {
+        final roomState = json.decode(response.body)['state'];
+        state = state.copyWith(
+          status: 'playing',
+          gameState: roomState['gameState'] as Map<String, dynamic>? ?? {},
+        );
+      }
+    } catch (e) {
+      debugPrint('Start game error: $e');
     }
   }
 
-  // Host handles incoming game actions and computes the next state
-  void _handleGameAction(String senderId, Map<String, dynamic> data) {
-    if (!state.isHost) return;
+  // Dispatch action: Host posts directly, Guests push to queue
+  Future<void> sendGameAction(String type, Map<String, dynamic> actionData) async {
+    if (state.roomId == null) return;
 
-    final actionType = data['type'] as String?;
-    final newGameState = Map<String, dynamic>.from(state.gameState);
-
-    // Dynamic actions based on game type
-    if (state.gameType == 'truth_dare') {
-      _handleTruthDareAction(actionType, senderId, data, newGameState);
-    } else if (state.gameType == 'wyr') {
-      _handleWyrAction(actionType, senderId, data, newGameState);
-    } else if (state.gameType == 'nhie') {
-      _handleNhieAction(actionType, senderId, data, newGameState);
-    } else if (state.gameType == 'spy') {
-      _handleSpyAction(actionType, senderId, data, newGameState);
+    try {
+      if (state.isHost) {
+        // Host updates the shared game state directly
+        final response = await http.post(
+          Uri.parse('$_apiUrl?room=${state.roomId}'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({
+            'action': 'game_action',
+            'data': actionData,
+          }),
+        );
+        if (response.statusCode == 200) {
+          final roomState = json.decode(response.body)['state'];
+          state = state.copyWith(
+            gameState: roomState['gameState'] as Map<String, dynamic>? ?? {},
+          );
+        }
+      } else {
+        // Guests push to the actions queue
+        await http.post(
+          Uri.parse('$_apiUrl?room=${state.roomId}'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({
+            'action': 'guest_action',
+            'senderId': state.myId,
+            'data': {'type': type, ...actionData},
+          }),
+        );
+      }
+    } catch (e) {
+      debugPrint('Send game action error: $e');
     }
+  }
 
-    state = state.copyWith(gameState: newGameState);
-    _broadcastSync();
+  // --- Real-time Chat ---
+
+  Future<void> sendChatMessage(String message) async {
+    if (state.roomId == null || state.myId == null) return;
+
+    final me = state.players.firstWhere((p) => p.id == state.myId);
+
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiUrl?room=${state.roomId}'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'action': 'chat',
+          'data': {
+            'senderName': me.name,
+            'message': message,
+          }
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final roomState = json.decode(response.body)['state'];
+        state = state.copyWith(
+          chats: roomState['chats'] as List<dynamic>? ?? [],
+        );
+      }
+    } catch (e) {
+      debugPrint('Send chat message error: $e');
+    }
   }
 
   // --- Initial Game State Creators ---
 
   Map<String, dynamic> _initializeSpyState() {
     final rand = Random();
-    // Choose active player who is drawing roles
     final activeIndex = rand.nextInt(state.players.length);
     final spyIndex = rand.nextInt(state.players.length);
     final location = _spyLocations.isNotEmpty
@@ -287,31 +379,29 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
         : 'Submarine';
     
     return {
-      'activeIndex': activeIndex,
       'spyPlayerId': state.players[spyIndex].id,
       'location': location,
-      'revealed': <String>[], // List of player IDs who viewed their role
+      'revealed': <String>[],
     };
   }
 
   Map<String, dynamic> _initializeWyrState() {
     return {
       'questionIndex': 0,
-      'votesA': <String>[], // player IDs
-      'votesB': <String>[], // player IDs
+      'votesA': <String>[],
+      'votesB': <String>[],
     };
   }
 
   Map<String, dynamic> _initializeNhieState() {
     return {
       'promptIndex': 0,
-      'haves': <String>[], // player IDs
-      'havents': <String>[], // player IDs
+      'haves': <String>[],
+      'havents': <String>[],
     };
   }
 
   Map<String, dynamic> _initializeTruthDareState() {
-    // Select a random active player to start
     final rand = Random();
     final activeIndex = rand.nextInt(state.players.length);
     return {
@@ -319,6 +409,7 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
       'status': 'spinning', // spinning, choosing, answering
       'choice': 'none', // truth, dare, none
       'prompt': '',
+      'answerText': '',
     };
   }
 
@@ -328,31 +419,33 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
     final activePlayerId = current['activePlayerId'] as String;
 
     if (type == 'spin_complete' && senderId == state.myId) {
-      // Host selects the next player randomly or sequentially
       final nextPlayer = data['selectedPlayerId'] as String;
       current['activePlayerId'] = nextPlayer;
       current['status'] = 'choosing';
       current['choice'] = 'none';
       current['prompt'] = '';
+      current['answerText'] = '';
     } else if (type == 'choose' && senderId == activePlayerId) {
-      current['choice'] = data['choice']; // 'truth' or 'dare'
+      current['choice'] = data['choice'];
       current['prompt'] = data['prompt'];
       current['status'] = 'answering';
+      current['answerText'] = '';
+    } else if (type == 'answer' && senderId == activePlayerId) {
+      current['answerText'] = data['answerText'];
     } else if (type == 'complete' && senderId == activePlayerId) {
-      // Reset back to spinning for next round
       current['status'] = 'spinning';
       current['choice'] = 'none';
       current['prompt'] = '';
+      current['answerText'] = '';
     }
   }
 
   void _handleWyrAction(String? type, String senderId, Map<String, dynamic> data, Map<String, dynamic> current) {
     if (type == 'vote') {
-      final vote = data['vote'] as String; // 'A' or 'B'
+      final vote = data['vote'] as String;
       final List<dynamic> votesA = List<dynamic>.from(current['votesA'] ?? []);
       final List<dynamic> votesB = List<dynamic>.from(current['votesB'] ?? []);
 
-      // Remove previous vote if any
       votesA.remove(senderId);
       votesB.remove(senderId);
 
@@ -373,7 +466,7 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
 
   void _handleNhieAction(String? type, String senderId, Map<String, dynamic> data, Map<String, dynamic> current) {
     if (type == 'vote') {
-      final vote = data['vote'] as String; // 'have' or 'havent'
+      final vote = data['vote'] as String;
       final List<dynamic> haves = List<dynamic>.from(current['haves'] ?? []);
       final List<dynamic> havents = List<dynamic>.from(current['havents'] ?? []);
 
@@ -403,31 +496,15 @@ class OnlineLobbyNotifier extends StateNotifier<OnlineLobbyState> {
       }
       current['revealed'] = revealed;
     } else if (type == 'next' && senderId == state.myId) {
-      // Re-initialize a new Spy game state
       final rand = Random();
-      final activeIndex = rand.nextInt(state.players.length);
       final spyIndex = rand.nextInt(state.players.length);
       final location = _spyLocations.isNotEmpty
           ? _spyLocations[rand.nextInt(_spyLocations.length)]
           : 'Submarine';
-      current['activeIndex'] = activeIndex;
       current['spyPlayerId'] = state.players[spyIndex].id;
       current['location'] = location;
       current['revealed'] = <String>[];
     }
-  }
-
-  // --- Helper Generators ---
-
-  String _generateRoomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // Removed ambiguous characters like I, O, 1, 0
-    final rand = Random();
-    return List.generate(4, (index) => chars[rand.nextInt(chars.length)]).join();
-  }
-
-  String _generateId() {
-    final rand = Random();
-    return DateTime.now().millisecondsSinceEpoch.toString() + rand.nextInt(1000).toString();
   }
 }
 

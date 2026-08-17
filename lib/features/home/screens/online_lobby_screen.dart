@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/game_top_bar.dart';
 import '../../../shared/widgets/gradient_button.dart';
+import '../../../shared/widgets/chat_drawer.dart';
 import '../providers/online_lobby_provider.dart';
 
 class OnlineLobbyScreen extends ConsumerStatefulWidget {
@@ -92,6 +93,7 @@ class _OnlineLobbyScreenState extends ConsumerState<OnlineLobbyScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bgDark,
+      endDrawer: const ChatDrawer(),
       body: SafeArea(
         child: Column(
           children: [
@@ -101,13 +103,41 @@ class _OnlineLobbyScreenState extends ConsumerState<OnlineLobbyScreen> {
                 notifier.leaveRoom();
                 context.go(AppRoutes.home);
               },
+              actions: [
+                if (lobbyState.roomId != null)
+                  Builder(
+                    builder: (context) => GestureDetector(
+                      onTap: () => Scaffold.of(context).openEndDrawer(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgCard,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.bgSurface),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.forum_rounded, color: AppColors.success, size: 14),
+                            SizedBox(width: 4),
+                            Text(
+                              'Chat',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                child: !isConfigured
-                    ? _buildUnconfiguredWarning()
-                    : lobbyState.roomId != null
+                child: lobbyState.roomId != null
                         ? _buildActiveLobby(lobbyState, notifier)
                         : _buildSetupForm(notifier),
               ),
@@ -118,83 +148,7 @@ class _OnlineLobbyScreenState extends ConsumerState<OnlineLobbyScreen> {
     );
   }
 
-  // UI shown when Supabase URL and Anon Key are placeholders
-  Widget _buildUnconfiguredWarning() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.accent.withOpacity(0.3), width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(
-            child: Text('🔌 Setup Required', style: TextStyle(fontSize: 48)),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Enable Real-Time Rooms',
-            style: AppTextStyles.headingMedium.copyWith(color: AppColors.accent),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'To play online with your friends via shared links, follow these 3 simple steps:',
-            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 16),
-          _buildStep(1, 'Create a free project at https://supabase.com'),
-          _buildStep(2, 'Go to Project Settings -> API in Supabase console, and copy your API URL and Anon Key.'),
-          _buildStep(3, 'Paste them in your project file:\nlib/core/constants/api_keys.dart'),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.bgSurface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'Once configured, rebuild the app and online lobbies will start working instantly!',
-              style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontStyle: FontStyle.italic),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildStep(int number, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Text(
-                '$number',
-                style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: AppTextStyles.bodyMedium,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // Form to Create or Join a room
   Widget _buildSetupForm(OnlineLobbyNotifier notifier) {
