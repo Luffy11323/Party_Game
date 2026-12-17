@@ -3,7 +3,6 @@
 [Tt]emp/
 [Oo]bj/
 [Bb]uild/
-[Bb]uilds/
 [Ll]ogs/
 [Uu]serSettings/
 [Mm]emoryCaptures/
@@ -32,8 +31,6 @@
 Keystore/
 *.keystore
 *.jks
-*.apk
-*.aab
 *.unitypackage
 
 # OS
