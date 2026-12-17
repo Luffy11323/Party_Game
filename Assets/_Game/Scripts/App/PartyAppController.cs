@@ -304,13 +304,20 @@ namespace PartyGame.App
                 _watchRewardedAdBtn.onClick.AddListener(() =>
                 {
                     Tap();
-                    PartyAdsService.ShowRewarded(reward =>
-                    {
-                        _save.GamesPlayed += reward;
-                        PartySaveService.Save(_save);
-                        PartyAudio.Play("win");
-                        RefreshSettingsUI();
-                    });
+                    PartyAdsService.ShowRewarded(
+                        reward =>
+                        {
+                            _save.GamesPlayed += reward;
+                            PartySaveService.Save(_save);
+                            PartyAudio.Play("win");
+                            RefreshSettingsUI();
+                        },
+                        () =>
+                        {
+                            PartyAudio.Play("wrong");
+                            if (_themeStatusText != null)
+                                _themeStatusText.text = "Ad is loading or offline — try again in a moment!";
+                        });
                 });
             }
 
@@ -591,6 +598,7 @@ namespace PartyGame.App
             ColorUtility.TryParseHtmlString(p.ColorHex, out avatarCol);
             var avImg = avGo.GetComponent<Image>();
             avImg.sprite = PartyUiSprites.Circle(avatarCol, Color.white, 3, 96);
+            avImg.raycastTarget = false;
 
             // Name + Crown
             var nameGo = new GameObject("Name", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
@@ -602,6 +610,7 @@ namespace PartyGame.App
             nameTxt.fontStyle = FontStyles.Bold;
             nameTxt.color = isLeader ? new Color(0.98f, 0.82f, 0.36f, 1f) : Color.white;
             nameTxt.alignment = TextAlignmentOptions.MidlineLeft;
+            nameTxt.raycastTarget = false;
 
             // Score badge
             var scoreGo = new GameObject("Score", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
@@ -613,6 +622,7 @@ namespace PartyGame.App
             scoreTxt.fontStyle = FontStyles.Bold;
             scoreTxt.color = new Color(0.35f, 0.92f, 0.85f, 1f);
             scoreTxt.alignment = TextAlignmentOptions.Center;
+            scoreTxt.raycastTarget = false;
 
             // +1 button
             CreateSmallRowButton(rowGo.transform, "+1", new Color(0.05f, 0.62f, 0.50f, 1f), 78f, () =>
@@ -661,6 +671,7 @@ namespace PartyGame.App
             txt.fontStyle = FontStyles.Bold;
             txt.color = Color.white;
             txt.alignment = TextAlignmentOptions.Center;
+            txt.raycastTarget = false;
 
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(onClick);
@@ -730,6 +741,7 @@ namespace PartyGame.App
                 txt.color = Color.white;
                 txt.alignment = TextAlignmentOptions.MidlineLeft;
                 txt.overflowMode = TextOverflowModes.Ellipsis;
+                txt.raycastTarget = false;
 
                 CreateSmallRowButton(rowGo.transform, "×", new Color(0.65f, 0.16f, 0.26f, 1f), 64f, () =>
                 {
@@ -925,14 +937,19 @@ namespace PartyGame.App
                 avRt.anchorMin = new Vector2(0.5f, 0.62f);
                 avRt.anchorMax = new Vector2(0.5f, 0.62f);
                 avRt.sizeDelta = new Vector2(64f, 64f);
-                avGo.GetComponent<Image>().sprite = PartyUiSprites.Circle(avCol, Color.white, 3, 96);
+                var avImg = avGo.GetComponent<Image>();
+                avImg.sprite = PartyUiSprites.Circle(avCol, Color.white, 3, 96);
+                avImg.raycastTarget = false;
 
                 var nameGo = new GameObject("Name", typeof(RectTransform), typeof(TextMeshProUGUI));
                 nameGo.transform.SetParent(card.transform, false);
-                var nRt = (RectTransform)nameGo.transform;
-                nRt.anchorMin = new Vector2(0.05f, 0.05f);
-                nRt.anchorMax = new Vector2(0.95f, 0.42f);
-                nRt.offsetMin = Vector2.zero; nRt.offsetMax = Vector2.zero;
+                var nRt = nameGo.transform as RectTransform;
+                if (nRt != null)
+                {
+                    nRt.anchorMin = new Vector2(0.05f, 0.05f);
+                    nRt.anchorMax = new Vector2(0.95f, 0.42f);
+                    nRt.offsetMin = Vector2.zero; nRt.offsetMax = Vector2.zero;
+                }
                 var nTxt = nameGo.GetComponent<TextMeshProUGUI>();
                 nTxt.text = isLeader ? $"★ {p.Name}" : p.Name;
                 nTxt.fontSize = 22f;
@@ -940,6 +957,7 @@ namespace PartyGame.App
                 nTxt.color = Color.white;
                 nTxt.alignment = TextAlignmentOptions.Center;
                 nTxt.overflowMode = TextOverflowModes.Ellipsis;
+                nTxt.raycastTarget = false;
 
                 var btn = card.GetComponent<Button>();
                 btn.onClick.AddListener(() => CastSpyVote(idx));
@@ -1199,7 +1217,7 @@ namespace PartyGame.App
         {
             _save.GamesPlayed++;
             PartySaveService.Save(_save);
-            PartyAdsService.TryShowInterstitial(3);
+            PartyAdsService.TryShowInterstitial(2);
         }
 
         private void TriggerHaptic()

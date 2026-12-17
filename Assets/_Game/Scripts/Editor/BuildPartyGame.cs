@@ -39,6 +39,7 @@ namespace PartyGame.Editor
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080, 1920);
             scaler.matchWidthOrHeight = 0.5f;
+            canvasGo.AddComponent<PartyResponsiveCanvas>();
 
             if (Object.FindAnyObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -510,7 +511,7 @@ namespace PartyGame.Editor
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             EditorUserBuildSettings.buildAppBundle = aab;
 
             var iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconPath);
@@ -695,15 +696,21 @@ namespace PartyGame.Editor
             var bLe = badgeGo.GetComponent<LayoutElement>();
             bLe.preferredWidth = 96;
             bLe.preferredHeight = 96;
-            badgeGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.25f);
+            var badgeImg = badgeGo.GetComponent<Image>();
+            badgeImg.color = new Color(0, 0, 0, 0.25f);
+            badgeImg.raycastTarget = false;
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconGo.transform.SetParent(badgeGo.transform, false);
-            var iRt = (RectTransform)iconGo.transform;
-            iRt.anchorMin = new Vector2(0.15f, 0.15f);
-            iRt.anchorMax = new Vector2(0.85f, 0.85f);
-            iRt.offsetMin = Vector2.zero; iRt.offsetMax = Vector2.zero;
+            var iRt = iconGo.transform as RectTransform;
+            if (iRt != null)
+            {
+                iRt.anchorMin = new Vector2(0.15f, 0.15f);
+                iRt.anchorMax = new Vector2(0.85f, 0.85f);
+                iRt.offsetMin = Vector2.zero; iRt.offsetMax = Vector2.zero;
+            }
             iconOut = iconGo.GetComponent<Image>();
+            iconOut.raycastTarget = false;
 
             var textCol = new GameObject("TextCol", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
             textCol.transform.SetParent(card.transform, false);
@@ -761,6 +768,7 @@ namespace PartyGame.Editor
             tmp.fontStyle = style;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = color;
+            tmp.raycastTarget = false;
             return tmp;
         }
 
@@ -777,6 +785,7 @@ namespace PartyGame.Editor
             tmp.fontStyle = style;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = color;
+            tmp.raycastTarget = false;
             return tmp;
         }
 
