@@ -6,6 +6,7 @@ using PartyGame.Data;
 using PartyGame.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace PartyGame.App
@@ -184,6 +185,12 @@ namespace PartyGame.App
 
         private void Update()
         {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                HandleBackButton();
+                return;
+            }
+
             if (_spyTimerRunning)
             {
                 _spyTimerSeconds -= Time.unscaledDeltaTime;
@@ -417,6 +424,23 @@ namespace PartyGame.App
             Tap();
             StopAllActiveGameAudioAndRoutines();
             ShowScreen(_homePanel, true, _navHomeBtn, "music_menu");
+        }
+
+        private void HandleBackButton()
+        {
+            if (_spyPanel.activeSelf || _wyrPanel.activeSelf || _nhiePanel.activeSelf || _truthDarePanel.activeSelf || _bombPanel.activeSelf)
+            {
+                ReturnHomeFromGame();
+            }
+            else if (_playersPanel.activeSelf || _customPanel.activeSelf || _settingsPanel.activeSelf)
+            {
+                Tap();
+                ShowScreen(_homePanel, true, _navHomeBtn, "music_menu");
+            }
+            else
+            {
+                Application.Quit();
+            }
         }
 
         private void StopAllActiveGameAudioAndRoutines()
