@@ -24,6 +24,15 @@ namespace PartyGame.Editor
         private const string ApkPath = "Builds/Android/PartyNightStudio.apk";
         private const string KeystorePath = "Keystore/kodessy-partynight.keystore";
         private const string AppIconPath = "Assets/_Game/Art/AppIcon.jpg";
+        private static TMP_FontAsset _cachedFont;
+
+        private static TMP_FontAsset GetDefaultFont()
+        {
+            if (_cachedFont != null) return _cachedFont;
+            _cachedFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+            if (_cachedFont == null) _cachedFont = TMP_Settings.defaultFontAsset;
+            return _cachedFont;
+        }
 
         [MenuItem("Tools/PartyGame/1. Build Scene")]
         public static void BuildScene()
@@ -110,6 +119,8 @@ namespace PartyGame.Editor
             var playersReadyTxt = CreateLayoutText("PlayersReadyText", playersPillGo.transform, "4 Players Ready · Offline", 28, FontStyles.Bold, Color.white, 48);
             playersReadyTxt.rectTransform.sizeDelta = new Vector2(420, 48);
 
+            var hostStreakTxt = CreateLayoutText("HostStreakText", homeContent, "Host Streak: 1d  ·  1/3 Themes  ·  2/3 Vibes Open", 24, FontStyles.Bold, new Color(0.96f, 0.77f, 0.32f, 1f), 36);
+
             // 5 Gradient Game Cards
             var spyCard = CreateHomeGameCard("SpyCard", homeContent, "Spy", "Find the Imposter · 02:00 Timer", new Color(0.02f, 0.56f, 0.76f, 1f), out var spyIcon);
             var wyrCard = CreateHomeGameCard("WyrCard", homeContent, "Would You Rather", "Tough Choices · 3 Vibe Tiers", new Color(0.88f, 0.50f, 0.04f, 1f), out var wyrIcon);
@@ -128,7 +139,9 @@ namespace PartyGame.Editor
             var addPlayerBtn = CreateRoundedButton("AddPlayerBtn", addRow, "+ ADD", new Color(0.02f, 0.65f, 0.55f, 1f), 28, 210);
 
             CreateScrollColumn("PlayersListScroll", playersVlg, out var playersListContent, 14, new RectOffset(0, 0, 8, 8), flexibleHeight: true);
-            var resetScoresBtn = CreateRoundedButton("ResetScoresBtn", playersVlg, "Reset All Scores", new Color(0.48f, 0.16f, 0.26f, 1f), 26, 0, 86);
+            var playersBottomRow = CreateHlgRow("PlayersBottomRow", playersVlg, 14, 86);
+            var resetScoresBtn = CreateRoundedButton("ResetScoresBtn", playersBottomRow, "Reset Scores", new Color(0.48f, 0.16f, 0.26f, 1f), 26);
+            var openRecapBtn = CreateRoundedButton("OpenRecapBtn", playersBottomRow, "Party Recap & Awards", new Color(0.42f, 0.23f, 1f, 1f), 26);
             playersPanel.SetActive(false);
 
             // 3. CUSTOM CARDS PANEL
@@ -326,10 +339,50 @@ namespace PartyGame.Editor
             var bombPassBtn = CreateRoundedButton("BombPass", bombActRow, "PASS! (+1)", new Color(0.92f, 0.45f, 0.12f, 1f), 30);
             bombPanel.SetActive(false);
 
+            // 10. PARTY RECAP & AWARDS PANEL
+            var recapPanel = CreateFullStretchPanel("RecapPanel", contentArea.transform, Color.clear);
+            var recapVlg = CreateVlgRoot("RecapRoot", recapPanel.transform, 18, new RectOffset(40, 40, 32, 28));
+            CreateLayoutText("RecapHeader", recapVlg, "PARTY RECAP & AWARDS", 42, FontStyles.Bold, new Color(0.96f, 0.77f, 0.32f, 1f), 60);
+            var recapSummaryTxt = CreateLayoutText("RecapSummary", recapVlg, "Total Rounds: 0  ·  Host Streak: 1d", 26, FontStyles.Bold, new Color(0.35f, 0.92f, 0.85f, 1f), 40);
+            CreateScrollColumn("RecapListScroll", recapVlg, out var recapListContent, 14, new RectOffset(0, 0, 8, 8), flexibleHeight: true);
+            var recapBtnRow = CreateHlgRow("RecapBtns", recapVlg, 16, 96);
+            var recapPlayAgainBtn = CreateRoundedButton("RecapPlayAgain", recapBtnRow, "PLAY AGAIN", new Color(0.05f, 0.62f, 0.50f, 1f), 28);
+            var recapHomeBtn = CreateRoundedButton("RecapHome", recapBtnRow, "HOME", new Color(0.42f, 0.23f, 1f, 1f), 28);
+            recapPanel.SetActive(false);
+
+            // 11. LATE NIGHT GATE MODAL (on SafeAreaRoot)
+            var lateNightModal = CreateFullStretchPanel("LateNightModal", safeRoot.transform, new Color(0.02f, 0.02f, 0.06f, 0.88f));
+            var modalCard = new GameObject("ModalCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            modalCard.transform.SetParent(lateNightModal.transform, false);
+            var mcRt = modalCard.transform as RectTransform;
+            if (mcRt != null)
+            {
+                mcRt.anchorMin = new Vector2(0.08f, 0.30f);
+                mcRt.anchorMax = new Vector2(0.92f, 0.70f);
+                mcRt.offsetMin = Vector2.zero; mcRt.offsetMax = Vector2.zero;
+            }
+            modalCard.GetComponent<Image>().color = new Color(0.12f, 0.09f, 0.26f, 1f);
+            var mcVlg = modalCard.GetComponent<VerticalLayoutGroup>();
+            mcVlg.padding = new RectOffset(36, 36, 36, 36);
+            mcVlg.spacing = 22;
+            mcVlg.childControlWidth = true;
+            mcVlg.childControlHeight = true;
+            mcVlg.childForceExpandWidth = true;
+
+            CreateLayoutText("ModalTitle", modalCard.transform, "LATE NIGHT VIBE", 38, FontStyles.Bold, new Color(0.95f, 0.48f, 0.92f, 1f), 54);
+            var lateNightDescTxt = CreateLayoutText("ModalDesc", modalCard.transform, "Unlock Late Night permanently by watching 1 short rewarded ad!", 26, FontStyles.Normal, Color.white, 110, 1f);
+            var lateNightUnlockBtn = CreateRoundedButton("ModalUnlockBtn", modalCard.transform, "UNLOCK WITH AD (1x)", new Color(0.42f, 0.23f, 1f, 1f), 28, 0, 96);
+            var lateNightCancelBtn = CreateRoundedButton("ModalCancelBtn", modalCard.transform, "Keep Chill / Chaotic", new Color(0.18f, 0.15f, 0.34f, 1f), 26, 0, 82);
+            lateNightModal.SetActive(false);
+
             // Runtime Sprite Binder
             var styler = canvasGo.AddComponent<PartyUiRuntimeSprites>();
             var stylerSo = new SerializedObject(styler);
             stylerSo.FindProperty("_playersPillBg").objectReferenceValue = playersPillImg;
+            var stylerDots = stylerSo.FindProperty("_homeAvatarDots");
+            stylerDots.arraySize = avatarDots.Length;
+            for (int i = 0; i < avatarDots.Length; i++)
+                stylerDots.GetArrayElementAtIndex(i).objectReferenceValue = avatarDots[i];
             stylerSo.FindProperty("_spyCardBg").objectReferenceValue = spyCard.GetComponent<Image>();
             stylerSo.FindProperty("_wyrCardBg").objectReferenceValue = wyrCard.GetComponent<Image>();
             stylerSo.FindProperty("_nhieCardBg").objectReferenceValue = nhieCard.GetComponent<Image>();
@@ -366,8 +419,11 @@ namespace PartyGame.Editor
             so.FindProperty("_nhiePanel").objectReferenceValue = nhiePanel;
             so.FindProperty("_truthDarePanel").objectReferenceValue = tdPanel;
             so.FindProperty("_bombPanel").objectReferenceValue = bombPanel;
+            so.FindProperty("_recapPanel").objectReferenceValue = recapPanel;
+            so.FindProperty("_lateNightModal").objectReferenceValue = lateNightModal;
 
             so.FindProperty("_playersReadyText").objectReferenceValue = playersReadyTxt;
+            so.FindProperty("_hostStreakText").objectReferenceValue = hostStreakTxt;
             var dotsProp = so.FindProperty("_homeAvatarDots");
             dotsProp.arraySize = avatarDots.Length;
             for (int i = 0; i < avatarDots.Length; i++)
@@ -387,8 +443,19 @@ namespace PartyGame.Editor
             so.FindProperty("_playerNameInput").objectReferenceValue = playerInput;
             so.FindProperty("_addPlayerBtn").objectReferenceValue = addPlayerBtn;
             so.FindProperty("_resetScoresBtn").objectReferenceValue = resetScoresBtn;
+            so.FindProperty("_openRecapBtn").objectReferenceValue = openRecapBtn;
             so.FindProperty("_playersListContent").objectReferenceValue = playersListContent;
             so.FindProperty("_playersCountLabel").objectReferenceValue = playersCountLbl;
+
+            so.FindProperty("_recapSummaryText").objectReferenceValue = recapSummaryTxt;
+            so.FindProperty("_recapListContent").objectReferenceValue = recapListContent;
+            so.FindProperty("_recapPlayAgainBtn").objectReferenceValue = recapPlayAgainBtn;
+            so.FindProperty("_recapHomeBtn").objectReferenceValue = recapHomeBtn;
+
+            so.FindProperty("_lateNightDescText").objectReferenceValue = lateNightDescTxt;
+            so.FindProperty("_lateNightUnlockAdBtn").objectReferenceValue = lateNightUnlockBtn;
+            so.FindProperty("_lateNightUnlockAdLabel").objectReferenceValue = lateNightUnlockBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("_lateNightCancelBtn").objectReferenceValue = lateNightCancelBtn;
 
             so.FindProperty("_customGameDropdown").objectReferenceValue = customGameDd;
             so.FindProperty("_customTierDropdown").objectReferenceValue = customTierDd;
@@ -406,6 +473,9 @@ namespace PartyGame.Editor
             so.FindProperty("_themeNeonBtn").objectReferenceValue = themeNeonBtn;
             so.FindProperty("_themeCampfireBtn").objectReferenceValue = themeCampBtn;
             so.FindProperty("_themeArcadeBtn").objectReferenceValue = themeArcadeBtn;
+            so.FindProperty("_themeNeonLabel").objectReferenceValue = themeNeonBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("_themeCampfireLabel").objectReferenceValue = themeCampBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("_themeArcadeLabel").objectReferenceValue = themeArcadeBtn.GetComponentInChildren<TextMeshProUGUI>();
             so.FindProperty("_watchRewardedAdBtn").objectReferenceValue = watchRewardedBtn;
 
             so.FindProperty("_spyPlayerPromptText").objectReferenceValue = spyPlayerTxt;
@@ -429,6 +499,7 @@ namespace PartyGame.Editor
             so.FindProperty("_wyrOptionABtn").objectReferenceValue = wyrABtn;
             so.FindProperty("_wyrOptionBBtn").objectReferenceValue = wyrBBtn;
             so.FindProperty("_wyrNextBtn").objectReferenceValue = wyrNextBtn;
+            so.FindProperty("_wyrNextLabel").objectReferenceValue = wyrNextBtn.GetComponentInChildren<TextMeshProUGUI>();
             so.FindProperty("_wyrChillBtn").objectReferenceValue = wyrChill;
             so.FindProperty("_wyrChaoticBtn").objectReferenceValue = wyrChaotic;
             so.FindProperty("_wyrLateBtn").objectReferenceValue = wyrLate;
@@ -452,6 +523,7 @@ namespace PartyGame.Editor
             so.FindProperty("_tdSpinBtn").objectReferenceValue = tdSpinBtn;
             so.FindProperty("_tdCompletedBtn").objectReferenceValue = tdCompletedBtn;
             so.FindProperty("_tdSkipBtn").objectReferenceValue = tdSkipBtn;
+            so.FindProperty("_tdSkipLabel").objectReferenceValue = tdSkipBtn.GetComponentInChildren<TextMeshProUGUI>();
             so.FindProperty("_tdChillBtn").objectReferenceValue = tdChill;
             so.FindProperty("_tdChaoticBtn").objectReferenceValue = tdChaotic;
             so.FindProperty("_tdLateBtn").objectReferenceValue = tdLate;
@@ -589,7 +661,9 @@ namespace PartyGame.Editor
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
-            go.GetComponent<LayoutElement>().preferredHeight = height;
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.flexibleHeight = 0f;
             var hlg = go.GetComponent<HorizontalLayoutGroup>();
             hlg.spacing = spacing;
             hlg.childControlWidth = true;
@@ -608,7 +682,13 @@ namespace PartyGame.Editor
             rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
-            if (flexibleHeight) scrollGo.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            if (flexibleHeight)
+            {
+                var le = scrollGo.AddComponent<LayoutElement>();
+                le.preferredHeight = 0f;
+                le.minHeight = 120f;
+                le.flexibleHeight = 1f;
+            }
             scrollGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.004f);
             scrollGo.GetComponent<Mask>().showMaskGraphic = false;
 
@@ -761,8 +841,11 @@ namespace PartyGame.Editor
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
             le.preferredHeight = height;
+            le.flexibleHeight = 0f;
             if (flexW > 0f) le.flexibleWidth = flexW;
             var tmp = go.GetComponent<TextMeshProUGUI>();
+            var f = GetDefaultFont();
+            if (f != null) tmp.font = f;
             tmp.text = text;
             tmp.fontSize = size;
             tmp.fontStyle = style;
@@ -780,6 +863,8 @@ namespace PartyGame.Editor
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(pad, pad); rt.offsetMax = new Vector2(-pad, -pad);
             var tmp = go.GetComponent<TextMeshProUGUI>();
+            var f = GetDefaultFont();
+            if (f != null) tmp.font = f;
             tmp.text = text;
             tmp.fontSize = size;
             tmp.fontStyle = style;
@@ -796,7 +881,7 @@ namespace PartyGame.Editor
             var le = go.GetComponent<LayoutElement>();
             if (preferredWidth > 0f) { le.preferredWidth = preferredWidth; le.flexibleWidth = 0f; }
             if (preferredHeight > 0f) le.preferredHeight = preferredHeight;
-            if (flexibleHeight) le.flexibleHeight = 1f;
+            le.flexibleHeight = flexibleHeight ? 1f : 0f;
             go.GetComponent<Image>().color = color;
             CreateStretchText("Label", go.transform, label, fontSize, FontStyles.Bold, Color.white, 14);
             return go.GetComponent<Button>();
@@ -808,6 +893,7 @@ namespace PartyGame.Editor
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
             le.preferredHeight = height;
+            le.flexibleHeight = 0f;
             if (flexW > 0f) le.flexibleWidth = flexW;
             go.GetComponent<Image>().color = new Color(0.14f, 0.11f, 0.28f, 1f);
             var area = CreateFullStretchPanel("TextArea", go.transform, Color.clear);

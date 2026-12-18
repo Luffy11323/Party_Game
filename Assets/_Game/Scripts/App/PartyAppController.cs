@@ -27,9 +27,12 @@ namespace PartyGame.App
         [SerializeField] private GameObject _nhiePanel;
         [SerializeField] private GameObject _truthDarePanel;
         [SerializeField] private GameObject _bombPanel;
+        [SerializeField] private GameObject _recapPanel;
+        [SerializeField] private GameObject _lateNightModal;
 
         [Header("Home")]
         [SerializeField] private TextMeshProUGUI _playersReadyText;
+        [SerializeField] private TextMeshProUGUI _hostStreakText;
         [SerializeField] private Image[] _homeAvatarDots;
         [SerializeField] private Button _playersPillBtn;
         [SerializeField] private Button _spyCardBtn;
@@ -48,8 +51,21 @@ namespace PartyGame.App
         [SerializeField] private TMP_InputField _playerNameInput;
         [SerializeField] private Button _addPlayerBtn;
         [SerializeField] private Button _resetScoresBtn;
+        [SerializeField] private Button _openRecapBtn;
         [SerializeField] private Transform _playersListContent;
         [SerializeField] private TextMeshProUGUI _playersCountLabel;
+
+        [Header("Party Recap & Awards")]
+        [SerializeField] private TextMeshProUGUI _recapSummaryText;
+        [SerializeField] private Transform _recapListContent;
+        [SerializeField] private Button _recapPlayAgainBtn;
+        [SerializeField] private Button _recapHomeBtn;
+
+        [Header("Late Night Gate Modal")]
+        [SerializeField] private TextMeshProUGUI _lateNightDescText;
+        [SerializeField] private Button _lateNightUnlockAdBtn;
+        [SerializeField] private TextMeshProUGUI _lateNightUnlockAdLabel;
+        [SerializeField] private Button _lateNightCancelBtn;
 
         [Header("Custom Cards")]
         [SerializeField] private TMP_Dropdown _customGameDropdown;
@@ -69,6 +85,9 @@ namespace PartyGame.App
         [SerializeField] private Button _themeNeonBtn;
         [SerializeField] private Button _themeCampfireBtn;
         [SerializeField] private Button _themeArcadeBtn;
+        [SerializeField] private TextMeshProUGUI _themeNeonLabel;
+        [SerializeField] private TextMeshProUGUI _themeCampfireLabel;
+        [SerializeField] private TextMeshProUGUI _themeArcadeLabel;
         [SerializeField] private Button _watchRewardedAdBtn;
 
         [Header("Spy Game")]
@@ -94,6 +113,7 @@ namespace PartyGame.App
         [SerializeField] private Button _wyrOptionABtn;
         [SerializeField] private Button _wyrOptionBBtn;
         [SerializeField] private Button _wyrNextBtn;
+        [SerializeField] private TextMeshProUGUI _wyrNextLabel;
         [SerializeField] private Button _wyrChillBtn;
         [SerializeField] private Button _wyrChaoticBtn;
         [SerializeField] private Button _wyrLateBtn;
@@ -119,6 +139,7 @@ namespace PartyGame.App
         [SerializeField] private Button _tdSpinBtn;
         [SerializeField] private Button _tdCompletedBtn;
         [SerializeField] private Button _tdSkipBtn;
+        [SerializeField] private TextMeshProUGUI _tdSkipLabel;
         [SerializeField] private Button _tdChillBtn;
         [SerializeField] private Button _tdChaoticBtn;
         [SerializeField] private Button _tdLateBtn;
@@ -161,15 +182,25 @@ namespace PartyGame.App
         private float _bombSeconds;
         private int _bombLastWholeSecond = -1;
 
+        // Retention & Monetization session state
+        private int _freeSkipsRemaining = 2;
+        private bool _lateNightSessionTrial;
+        private System.Action _pendingLateNightCallback;
+        private TMP_FontAsset _defaultFont;
+
         private readonly List<GameObject> _dynamicPlayerRows = new List<GameObject>();
         private readonly List<GameObject> _dynamicCustomRows = new List<GameObject>();
         private readonly List<GameObject> _dynamicSpyVoteCards = new List<GameObject>();
+        private readonly List<GameObject> _dynamicRecapRows = new List<GameObject>();
 
         private static readonly Color NavActiveColor = new Color(0.42f, 0.23f, 1.0f, 1f);
         private static readonly Color NavIdleColor = new Color(0.12f, 0.10f, 0.24f, 0.9f);
 
         private void Awake()
         {
+            _defaultFont = TMP_Settings.defaultFontAsset != null
+                ? TMP_Settings.defaultFontAsset
+                : Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
             _save = PartySaveService.Load();
             PartyAudio.MusicOn = _save.MusicOn;
             PartyAudio.SfxOn = _save.SfxOn;
@@ -278,6 +309,40 @@ namespace PartyGame.App
                 PartySaveService.Save(_save);
                 RefreshPlayersUI();
             });
+            if (_openRecapBtn != null) _openRecapBtn.onClick.AddListener(() => { Tap(); OpenPartyRecap(); });
+
+            // Party Recap
+            if (_recapPlayAgainBtn != null)
+            {
+                _recapPlayAgainBtn.onClick.AddListener(() =>
+                {
+                    Tap();
+                    foreach (var p in _save.Players) p.Score = 0;
+                    _freeSkipsRemaining = 2;
+                    PartySaveService.Save(_save);
+                    ShowScreen(_homePanel, true, _navHomeBtn, "music_menu");
+                });
+            }
+            if (_recapHomeBtn != null)
+            {
+                _recapHomeBtn.onClick.AddListener(() =>
+                {
+                    Tap();
+                    ShowScreen(_homePanel, true, _navHomeBtn, "music_menu");
+                });
+            }
+
+            // Late Night Modal
+            if (_lateNightUnlockAdBtn != null) _lateNightUnlockAdBtn.onClick.AddListener(HandleLateNightUnlockClick);
+            if (_lateNightCancelBtn != null)
+            {
+                _lateNightCancelBtn.onClick.AddListener(() =>
+                {
+                    Tap();
+                    _pendingLateNightCallback = null;
+                    if (_lateNightModal != null) _lateNightModal.SetActive(false);
+                });
+            }
 
             // Custom Cards
             _saveCustomBtn.onClick.AddListener(SaveCustomCard);
@@ -303,9 +368,9 @@ namespace PartyGame.App
                 PartySaveService.Save(_save);
                 Tap();
             });
-            _themeNeonBtn.onClick.AddListener(() => { Tap(); TryEquipTheme(ThemeId.NeonClub, 0); });
-            _themeCampfireBtn.onClick.AddListener(() => { Tap(); TryEquipTheme(ThemeId.CozyCampfire, 5); });
-            _themeArcadeBtn.onClick.AddListener(() => { Tap(); TryEquipTheme(ThemeId.RetroArcade, 15); });
+            _themeNeonBtn.onClick.AddListener(() => { Tap(); TryEquipTheme(ThemeId.NeonClub); });
+            _themeCampfireBtn.onClick.AddListener(() => { Tap(); TryEquipOrUnlockTheme(ThemeId.CozyCampfire); });
+            _themeArcadeBtn.onClick.AddListener(() => { Tap(); TryEquipOrUnlockTheme(ThemeId.RetroArcade); });
             if (_watchRewardedAdBtn != null)
             {
                 _watchRewardedAdBtn.onClick.AddListener(() =>
@@ -338,10 +403,10 @@ namespace PartyGame.App
             // WYR
             _wyrOptionABtn.onClick.AddListener(() => PickWyrOption(true));
             _wyrOptionBBtn.onClick.AddListener(() => PickWyrOption(false));
-            _wyrNextBtn.onClick.AddListener(() => { PartyAudio.Play("card_flip"); NextWyrPrompt(); });
+            _wyrNextBtn.onClick.AddListener(() => TryConsumeSkipOrWatchAd(NextWyrPrompt));
             _wyrChillBtn.onClick.AddListener(() => SetTier(VibeTier.Chill, NextWyrPrompt));
             _wyrChaoticBtn.onClick.AddListener(() => SetTier(VibeTier.Chaotic, NextWyrPrompt));
-            _wyrLateBtn.onClick.AddListener(() => SetTier(VibeTier.LateNight, NextWyrPrompt));
+            _wyrLateBtn.onClick.AddListener(() => TrySelectLateNight(NextWyrPrompt));
             _wyrBackBtn.onClick.AddListener(ReturnHomeFromGame);
 
             // NHIE
@@ -360,7 +425,7 @@ namespace PartyGame.App
             });
             _nhieChillBtn.onClick.AddListener(() => SetTier(VibeTier.Chill, NextNhiePrompt));
             _nhieChaoticBtn.onClick.AddListener(() => SetTier(VibeTier.Chaotic, NextNhiePrompt));
-            _nhieLateBtn.onClick.AddListener(() => SetTier(VibeTier.LateNight, NextNhiePrompt));
+            _nhieLateBtn.onClick.AddListener(() => TrySelectLateNight(NextNhiePrompt));
             _nhieBackBtn.onClick.AddListener(ReturnHomeFromGame);
 
             // Truth or Dare
@@ -375,16 +440,15 @@ namespace PartyGame.App
                 _tdPromptText.text = "Tap SPIN for the next Truth or Dare!";
                 StartCoroutine(PartyUiAnimator.PopIn(_tdCardRect));
             });
-            _tdSkipBtn.onClick.AddListener(() =>
+            _tdSkipBtn.onClick.AddListener(() => TryConsumeSkipOrWatchAd(() =>
             {
-                PartyAudio.Play("card_flip");
                 AdvancePlayer();
                 UpdateTdPlayerLabel();
                 ShowTruthOrDarePrompt(Random.value > 0.5f);
-            });
+            }));
             _tdChillBtn.onClick.AddListener(() => SetTier(VibeTier.Chill, () => UpdateTdTierButtons()));
             _tdChaoticBtn.onClick.AddListener(() => SetTier(VibeTier.Chaotic, () => UpdateTdTierButtons()));
-            _tdLateBtn.onClick.AddListener(() => SetTier(VibeTier.LateNight, () => UpdateTdTierButtons()));
+            _tdLateBtn.onClick.AddListener(() => TrySelectLateNight(() => UpdateTdTierButtons()));
             _tdBackBtn.onClick.AddListener(ReturnHomeFromGame);
 
             // 5-Second Bomb
@@ -392,7 +456,7 @@ namespace PartyGame.App
             _bombPassBtn.onClick.AddListener(PassBomb);
             _bombChillBtn.onClick.AddListener(() => SetTier(VibeTier.Chill, () => UpdateBombTierButtons()));
             _bombChaoticBtn.onClick.AddListener(() => SetTier(VibeTier.Chaotic, () => UpdateBombTierButtons()));
-            _bombLateBtn.onClick.AddListener(() => SetTier(VibeTier.LateNight, () => UpdateBombTierButtons()));
+            _bombLateBtn.onClick.AddListener(() => TrySelectLateNight(() => UpdateBombTierButtons()));
             _bombBackBtn.onClick.AddListener(ReturnHomeFromGame);
         }
 
@@ -402,7 +466,8 @@ namespace PartyGame.App
             {
                 _playersPillBtn, _spyCardBtn, _wyrCardBtn, _nhieCardBtn, _tdCardBtn, _bombCardBtn,
                 _navHomeBtn, _navPlayersBtn, _navCustomBtn, _navSettingsBtn,
-                _addPlayerBtn, _resetScoresBtn, _saveCustomBtn,
+                _addPlayerBtn, _resetScoresBtn, _openRecapBtn, _recapPlayAgainBtn, _recapHomeBtn,
+                _lateNightUnlockAdBtn, _lateNightCancelBtn, _saveCustomBtn,
                 _themeNeonBtn, _themeCampfireBtn, _themeArcadeBtn, _watchRewardedAdBtn,
                 _spyCardTapBtn, _spyRevealBtn, _spyNextPlayerBtn, _spyNewRoundBtn, _spyBackBtn,
                 _wyrOptionABtn, _wyrOptionBBtn, _wyrNextBtn, _wyrChillBtn, _wyrChaoticBtn, _wyrLateBtn, _wyrBackBtn,
@@ -428,11 +493,16 @@ namespace PartyGame.App
 
         private void HandleBackButton()
         {
-            if (_spyPanel.activeSelf || _wyrPanel.activeSelf || _nhiePanel.activeSelf || _truthDarePanel.activeSelf || _bombPanel.activeSelf)
+            if (_lateNightModal != null && _lateNightModal.activeSelf)
+            {
+                Tap();
+                _lateNightModal.SetActive(false);
+            }
+            else if (_spyPanel.activeSelf || _wyrPanel.activeSelf || _nhiePanel.activeSelf || _truthDarePanel.activeSelf || _bombPanel.activeSelf)
             {
                 ReturnHomeFromGame();
             }
-            else if (_playersPanel.activeSelf || _customPanel.activeSelf || _settingsPanel.activeSelf)
+            else if (_playersPanel.activeSelf || _customPanel.activeSelf || _settingsPanel.activeSelf || (_recapPanel != null && _recapPanel.activeSelf))
             {
                 Tap();
                 ShowScreen(_homePanel, true, _navHomeBtn, "music_menu");
@@ -465,6 +535,8 @@ namespace PartyGame.App
             _nhiePanel.SetActive(target == _nhiePanel);
             _truthDarePanel.SetActive(target == _truthDarePanel);
             _bombPanel.SetActive(target == _bombPanel);
+            if (_recapPanel != null) _recapPanel.SetActive(target == _recapPanel);
+            if (_lateNightModal != null) _lateNightModal.SetActive(false);
 
             if (_bottomNav != null) _bottomNav.SetActive(showNav);
             if (_contentArea != null)
@@ -552,6 +624,13 @@ namespace PartyGame.App
             if (_playersReadyText != null)
                 _playersReadyText.text = $"{_save.Players.Count} Players Ready · Offline";
 
+            if (_hostStreakText != null)
+            {
+                int unlockedThemes = PartyProgressionLogic.CountUnlockedThemes(_save);
+                string lateStatus = _save.UnlockedLateNight ? "Late Night Open" : "2/3 Vibes Open";
+                _hostStreakText.text = $"Host Streak: {_save.PartyStreakDays}d  ·  {unlockedThemes}/3 Themes  ·  {lateStatus}";
+            }
+
             if (_homeAvatarDots != null)
             {
                 for (int i = 0; i < _homeAvatarDots.Length; i++)
@@ -629,6 +708,7 @@ namespace PartyGame.App
             nameGo.transform.SetParent(rowGo.transform, false);
             nameGo.GetComponent<LayoutElement>().flexibleWidth = 1f;
             var nameTxt = nameGo.GetComponent<TextMeshProUGUI>();
+            if (_defaultFont != null) nameTxt.font = _defaultFont;
             nameTxt.text = isLeader ? $"{p.Name}  ★" : p.Name;
             nameTxt.fontSize = 32f;
             nameTxt.fontStyle = FontStyles.Bold;
@@ -641,6 +721,7 @@ namespace PartyGame.App
             scoreGo.transform.SetParent(rowGo.transform, false);
             scoreGo.GetComponent<LayoutElement>().preferredWidth = 110f;
             var scoreTxt = scoreGo.GetComponent<TextMeshProUGUI>();
+            if (_defaultFont != null) scoreTxt.font = _defaultFont;
             scoreTxt.text = $"{p.Score} pts";
             scoreTxt.fontSize = 28f;
             scoreTxt.fontStyle = FontStyles.Bold;
@@ -690,6 +771,8 @@ namespace PartyGame.App
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             var txt = txtGo.GetComponent<TextMeshProUGUI>();
+            var f = TMP_Settings.defaultFontAsset ?? Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (f != null) txt.font = f;
             txt.text = label;
             txt.fontSize = 28f;
             txt.fontStyle = FontStyles.Bold;
@@ -760,6 +843,7 @@ namespace PartyGame.App
                 txtGo.transform.SetParent(rowGo.transform, false);
                 txtGo.GetComponent<LayoutElement>().flexibleWidth = 1f;
                 var txt = txtGo.GetComponent<TextMeshProUGUI>();
+                if (_defaultFont != null) txt.font = _defaultFont;
                 txt.text = $"[{c.Game} · {c.Tier}]  {c.TextA}";
                 txt.fontSize = 24f;
                 txt.color = Color.white;
@@ -786,22 +870,71 @@ namespace PartyGame.App
             if (_sfxToggle != null) _sfxToggle.SetIsOnWithoutNotify(_save.SfxOn);
             if (_hapticsToggle != null) _hapticsToggle.SetIsOnWithoutNotify(_save.HapticsOn);
             if (_themeStatusText != null) _themeStatusText.text = $"Equipped Theme: {_save.EquippedTheme}";
-            if (_roundsPlayedText != null) _roundsPlayedText.text = $"Total Party Rounds Played: {_save.GamesPlayed}";
+            if (_roundsPlayedText != null) _roundsPlayedText.text = $"Total Rounds: {_save.TotalRoundsPlayed}  ·  Host Streak: {_save.PartyStreakDays}d";
+
+            RefreshThemeButtonLabel(_themeNeonLabel, ThemeId.NeonClub, "Neon Club");
+            RefreshThemeButtonLabel(_themeCampfireLabel, ThemeId.CozyCampfire, "Cozy Campfire");
+            RefreshThemeButtonLabel(_themeArcadeLabel, ThemeId.RetroArcade, "Retro Arcade");
         }
 
-        private void TryEquipTheme(ThemeId theme, int requiredRounds)
+        private void RefreshThemeButtonLabel(TextMeshProUGUI lbl, ThemeId theme, string displayName)
         {
-            if (_save.GamesPlayed < requiredRounds)
+            if (lbl == null) return;
+            if (PartyProgressionLogic.IsThemeUnlocked(_save, theme))
             {
-                PartyAudio.Play("wrong");
-                _themeStatusText.text = $"Play {requiredRounds - _save.GamesPlayed} more rounds to unlock {theme}!";
+                lbl.text = _save.EquippedTheme == theme ? $"{displayName}  ·  EQUIPPED" : $"{displayName}  ·  Unlocked";
                 return;
             }
+            int prog = PartyProgressionLogic.GetThemeAdProgress(_save, theme);
+            int rounds = PartyProgressionLogic.RequiredRoundsForTheme(theme);
+            lbl.text = PartyAdsService.IsRewardedReady
+                ? $"{displayName}  ·  AD ({prog}/{PartyProgressionLogic.AdsRequiredPerTheme}) or {rounds} Rounds"
+                : $"{displayName}  ·  {rounds} Rounds to Unlock";
+        }
+
+        private void TryEquipTheme(ThemeId theme)
+        {
             _save.EquippedTheme = theme;
             PartySaveService.Save(_save);
             ApplyTheme(theme);
             PartyAudio.Play("win");
             RefreshSettingsUI();
+        }
+
+        private void TryEquipOrUnlockTheme(ThemeId theme)
+        {
+            if (PartyProgressionLogic.IsThemeUnlocked(_save, theme))
+            {
+                TryEquipTheme(theme);
+                return;
+            }
+
+            if (PartyAdsService.IsRewardedReady)
+            {
+                PartyAdsService.ShowRewarded(
+                    reward =>
+                    {
+                        bool unlockedNow = PartyProgressionLogic.AddThemeAdProgress(_save, theme, reward);
+                        if (unlockedNow) _save.EquippedTheme = theme;
+                        PartySaveService.Save(_save);
+                        ApplyTheme(_save.EquippedTheme);
+                        PartyAudio.Play("win");
+                        RefreshSettingsUI();
+                    },
+                    () =>
+                    {
+                        PartyAudio.Play("wrong");
+                        if (_themeStatusText != null)
+                            _themeStatusText.text = "Ad is loading or offline — play rounds to unlock!";
+                    });
+            }
+            else
+            {
+                int needed = PartyProgressionLogic.RequiredRoundsForTheme(theme) - Mathf.Max(_save.TotalRoundsPlayed, _save.GamesPlayed);
+                PartyAudio.Play("wrong");
+                if (_themeStatusText != null)
+                    _themeStatusText.text = $"Offline — play {Mathf.Max(1, needed)} more rounds to unlock {theme}!";
+            }
         }
 
         private void ApplyTheme(ThemeId theme)
@@ -975,6 +1108,7 @@ namespace PartyGame.App
                     nRt.offsetMin = Vector2.zero; nRt.offsetMax = Vector2.zero;
                 }
                 var nTxt = nameGo.GetComponent<TextMeshProUGUI>();
+                if (_defaultFont != null) nTxt.font = _defaultFont;
                 nTxt.text = isLeader ? $"★ {p.Name}" : p.Name;
                 nTxt.fontSize = 22f;
                 nTxt.fontStyle = FontStyles.Bold;
@@ -1067,6 +1201,7 @@ namespace PartyGame.App
             StartCoroutine(PartyUiAnimator.FlipCard(_wyrCardARect, () => _wyrOptionAText.text = chosen.OptionA));
             StartCoroutine(PartyUiAnimator.FlipCard(_wyrCardBRect, () => _wyrOptionBText.text = chosen.OptionB));
             UpdateWyrTierButtons();
+            RefreshSkipLabels();
         }
 
         // ---------- NEVER HAVE I EVER ----------
@@ -1103,6 +1238,7 @@ namespace PartyGame.App
             UpdateTdTierButtons();
             _tdTypeBadgeText.text = "TAP SPIN!";
             _tdPromptText.text = "Spin the neon wheel for Truth or Dare!";
+            RefreshSkipLabels();
         }
 
         private void UpdateTdPlayerLabel() => _tdPlayerText.text = $"{CurrentPlayer().Name}'s Turn";
@@ -1237,9 +1373,180 @@ namespace PartyGame.App
             }
         }
 
+        // ---------- RETENTION, REWARDED HOOKS & RECAP ----------
+        private void TrySelectLateNight(System.Action onUnlocked)
+        {
+            if (_save.UnlockedLateNight || _lateNightSessionTrial)
+            {
+                SetTier(VibeTier.LateNight, onUnlocked);
+                return;
+            }
+
+            Tap();
+            _pendingLateNightCallback = onUnlocked;
+            if (_lateNightModal != null)
+            {
+                bool adReady = PartyAdsService.IsRewardedReady;
+                if (_lateNightDescText != null)
+                    _lateNightDescText.text = adReady
+                        ? "Unlock Late Night (wild & deep prompts) permanently by watching 1 short rewarded ad!"
+                        : "You're offline! Enjoy a Free Trial of Late Night for this party session.";
+                if (_lateNightUnlockAdLabel != null)
+                    _lateNightUnlockAdLabel.text = adReady ? "UNLOCK WITH AD (1x)" : "OFFLINE — FREE TRIAL ROUND";
+                _lateNightModal.SetActive(true);
+            }
+        }
+
+        private void HandleLateNightUnlockClick()
+        {
+            if (PartyAdsService.IsRewardedReady)
+            {
+                PartyAdsService.ShowRewarded(
+                    _ =>
+                    {
+                        _save.UnlockedLateNight = true;
+                        PartySaveService.Save(_save);
+                        PartyAudio.Play("win");
+                        if (_lateNightModal != null) _lateNightModal.SetActive(false);
+                        var cb = _pendingLateNightCallback;
+                        _pendingLateNightCallback = null;
+                        SetTier(VibeTier.LateNight, cb);
+                    },
+                    () =>
+                    {
+                        _lateNightSessionTrial = true;
+                        PartyAudio.Play("correct");
+                        if (_lateNightModal != null) _lateNightModal.SetActive(false);
+                        var cb = _pendingLateNightCallback;
+                        _pendingLateNightCallback = null;
+                        SetTier(VibeTier.LateNight, cb);
+                    });
+            }
+            else
+            {
+                _lateNightSessionTrial = true;
+                PartyAudio.Play("correct");
+                if (_lateNightModal != null) _lateNightModal.SetActive(false);
+                var cb = _pendingLateNightCallback;
+                _pendingLateNightCallback = null;
+                SetTier(VibeTier.LateNight, cb);
+            }
+        }
+
+        private void TryConsumeSkipOrWatchAd(System.Action onSkip)
+        {
+            if (_freeSkipsRemaining > 0)
+            {
+                _freeSkipsRemaining--;
+                PartyAudio.Play("card_flip");
+                RefreshSkipLabels();
+                onSkip?.Invoke();
+                return;
+            }
+
+            if (PartyAdsService.IsRewardedReady)
+            {
+                PartyAdsService.ShowRewarded(
+                    _ =>
+                    {
+                        _freeSkipsRemaining += 2;
+                        PartyAudio.Play("win");
+                        RefreshSkipLabels();
+                        onSkip?.Invoke();
+                    },
+                    () =>
+                    {
+                        PartyAudio.Play("card_flip");
+                        onSkip?.Invoke();
+                    });
+            }
+            else
+            {
+                PartyAudio.Play("card_flip");
+                onSkip?.Invoke();
+            }
+        }
+
+        private void RefreshSkipLabels()
+        {
+            string label = _freeSkipsRemaining > 0
+                ? $"SKIP ({_freeSkipsRemaining} FREE)"
+                : (PartyAdsService.IsRewardedReady ? "AD +2 SKIPS" : "FREE REROLL (OFFLINE)");
+            if (_wyrNextLabel != null) _wyrNextLabel.text = label;
+            if (_tdSkipLabel != null) _tdSkipLabel.text = label;
+        }
+
+        private void OpenPartyRecap()
+        {
+            foreach (var go in _dynamicRecapRows) Destroy(go);
+            _dynamicRecapRows.Clear();
+
+            var awards = PartyProgressionLogic.BuildRecapAwards(_save.Players);
+            if (_recapSummaryText != null)
+                _recapSummaryText.text = $"Total Rounds: {_save.TotalRoundsPlayed}  ·  Host Streak: {_save.PartyStreakDays}d";
+
+            if (_recapListContent != null)
+            {
+                for (int i = 0; i < awards.Count; i++)
+                {
+                    var a = awards[i];
+                    var row = new GameObject($"Award_{i}", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+                    row.transform.SetParent(_recapListContent, false);
+                    row.GetComponent<LayoutElement>().preferredHeight = 104f;
+
+                    var img = row.GetComponent<Image>();
+                    img.sprite = PartyUiSprites.RoundedCard(
+                        new Color(0.16f, 0.12f, 0.34f, 1f),
+                        new Color(0.10f, 0.08f, 0.22f, 1f),
+                        i == 0 ? new Color(0.98f, 0.80f, 0.32f, 0.95f) : new Color(0.42f, 0.23f, 1f, 0.55f),
+                        24, 3);
+                    img.type = Image.Type.Sliced;
+
+                    var hlg = row.GetComponent<HorizontalLayoutGroup>();
+                    hlg.padding = new RectOffset(22, 22, 12, 12);
+                    hlg.spacing = 16f;
+                    hlg.childAlignment = TextAnchor.MiddleLeft;
+                    hlg.childControlWidth = true;
+                    hlg.childControlHeight = true;
+                    hlg.childForceExpandWidth = false;
+
+                    var txtGo = new GameObject("AwardText", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                    txtGo.transform.SetParent(row.transform, false);
+                    txtGo.GetComponent<LayoutElement>().flexibleWidth = 1f;
+                    var txt = txtGo.GetComponent<TextMeshProUGUI>();
+                    if (_defaultFont != null) txt.font = _defaultFont;
+                    txt.text = $"#{i + 1}  {a.PlayerName}  —  {a.Title}";
+                    txt.fontSize = 28f;
+                    txt.fontStyle = FontStyles.Bold;
+                    txt.color = i == 0 ? new Color(0.98f, 0.82f, 0.36f, 1f) : Color.white;
+                    txt.alignment = TextAlignmentOptions.MidlineLeft;
+                    txt.raycastTarget = false;
+
+                    var ptsGo = new GameObject("Score", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                    ptsGo.transform.SetParent(row.transform, false);
+                    ptsGo.GetComponent<LayoutElement>().preferredWidth = 120f;
+                    var pts = ptsGo.GetComponent<TextMeshProUGUI>();
+                    if (_defaultFont != null) pts.font = _defaultFont;
+                    pts.text = $"{a.Score} pts";
+                    pts.fontSize = 28f;
+                    pts.fontStyle = FontStyles.Bold;
+                    pts.color = new Color(0.35f, 0.92f, 0.85f, 1f);
+                    pts.alignment = TextAlignmentOptions.Center;
+                    pts.raycastTarget = false;
+
+                    _dynamicRecapRows.Add(row);
+                }
+            }
+
+            PartyAudio.Play("win");
+            ShowScreen(_recapPanel, false, null, "music_menu");
+            PartyAdsService.TryShowInterstitial(2);
+        }
+
         private void IncrementRoundsPlayed()
         {
             _save.GamesPlayed++;
+            _save.TotalRoundsPlayed++;
             PartySaveService.Save(_save);
             PartyAdsService.TryShowInterstitial(2);
         }

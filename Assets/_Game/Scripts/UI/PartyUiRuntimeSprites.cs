@@ -11,6 +11,7 @@ namespace PartyGame.UI
     public sealed class PartyUiRuntimeSprites : MonoBehaviour
     {
         [SerializeField] private Image _playersPillBg;
+        [SerializeField] private Image[] _homeAvatarDots;
         [SerializeField] private Image _spyCardBg;
         [SerializeField] private Image _wyrCardBg;
         [SerializeField] private Image _nhieCardBg;
@@ -35,6 +36,28 @@ namespace PartyGame.UI
         public void ApplyAll()
         {
             ApplySliced(_playersPillBg, PartyUiSprites.Pill(new Color(0.11f, 0.09f, 0.24f, 0.96f), new Color(0.0f, 0.82f, 0.66f, 0.9f), 3));
+
+            if (_homeAvatarDots != null)
+            {
+                var dotSprite = PartyUiSprites.Circle(Color.white, Color.white, 2, 64);
+                foreach (var dot in _homeAvatarDots)
+                {
+                    if (dot != null) dot.sprite = dotSprite;
+                }
+            }
+
+            var btnRounded = PartyUiSprites.RoundedCard(Color.white, new Color(0.86f, 0.86f, 0.92f, 1f), new Color(1f, 1f, 1f, 0.22f), 22, 2);
+            foreach (var btn in GetComponentsInChildren<Button>(true))
+            {
+                if (btn == null || btn.image == null || btn.image.sprite != null) continue;
+                if (btn.name == "TdSpinBtn")
+                {
+                    btn.image.sprite = PartyUiSprites.Circle(Color.white, new Color(0.95f, 0.45f, 0.90f, 0.9f), 5, 128);
+                    continue;
+                }
+                btn.image.sprite = btnRounded;
+                btn.image.type = Image.Type.Sliced;
+            }
 
             ApplySliced(_spyCardBg, PartyUiSprites.RoundedCard(new Color(0.02f, 0.60f, 0.80f, 1f), new Color(0.01f, 0.40f, 0.58f, 1f), new Color(0.35f, 0.92f, 1f, 0.45f), 28, 3));
             ApplySliced(_wyrCardBg, PartyUiSprites.RoundedCard(new Color(0.92f, 0.55f, 0.06f, 1f), new Color(0.72f, 0.34f, 0.03f, 1f), new Color(1f, 0.80f, 0.35f, 0.45f), 28, 3));
